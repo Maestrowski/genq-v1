@@ -1,6 +1,6 @@
 import type { Quiz } from "@/src/types/quiz";
 import { Header } from "@/src/components/dashboard/Header";
-import { QuizRow } from "@/src/components/dashboard/QuizRow";
+import { QuizSection } from "@/src/components/dashboard/QuizSection";
 
 //Cards for the quiz list in the dashboard
 // TO BE REPLACED WITH SUPABASE DATA FETCHING
@@ -62,8 +62,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
         <main className="min-h-screen bg-[#121212] px-4">
             <div className="mx-auto max-w-5xl">
                 <Header userName={userName} isLoggedIn={isLoggedIn} />
-                <QuizRow title="My Quizzes" quizzes={myQuizzes} showCreateCard />
-                <QuizRow title="Featured Quizzes" quizzes={featuredQuizzes} />
+                <QuizSection myQuizzes={myQuizzes} featuredQuizzes={featuredQuizzes} />
             </div>
         </main>
     );
