@@ -25,9 +25,12 @@ export function Header({ userName: propUserName, isLoggedIn: propIsLoggedIn }: H
         router.push("/");
     };
 
+    const query = searchParams?.toString();
+    const logoHref = query ? `/?${query}` : "/"
+
     return (
         <header className="flex items-center justify-between py-6">
-            <Link href="/" className="text-4xl text-[#F8F9FA]">
+            <Link href={logoHref} className="text-4xl text-[#F8F9FA]">
                 GenQ
             </Link>
 

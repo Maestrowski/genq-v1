@@ -5,6 +5,9 @@ import { QuizSection } from "@/src/components/dashboard/QuizSection";
 //Cards for the quiz list in the dashboard
 // TO BE REPLACED WITH SUPABASE DATA FETCHING
 
+
+//Main page layout
+
 interface PageProps {
     searchParams: Promise<{
         loggedIn?: string;
@@ -16,6 +19,7 @@ const myQuizzes: Quiz[] = [
     {
         id: "bayesian-networks",
         title: "Bayesian Networks",
+        tag: "Computer Science",
         confidenceScore: 57,
         lastUpdated: "28/06/2026",
         uploadedBy: "Maks"
@@ -23,16 +27,18 @@ const myQuizzes: Quiz[] = [
     {
         id: "cybersecurity-principles",
         title: "Cybersecurity Principles",
+        tag: "Cybersecurity",
         confidenceScore: 38,
         lastUpdated: "28/06/2026",
         uploadedBy: "Maks"
     },
 ];
 
-const featuredQuizzes: Quiz[] = [
+const publicQuizzes: Quiz[] = [
     {
         id: "quantum-physics",
         title: "Quantum Physics",
+        tag: "Physics",
         confidenceScore: null,
         lastUpdated: "28/06/2026",
         uploadedBy: "Robert"
@@ -40,6 +46,7 @@ const featuredQuizzes: Quiz[] = [
     {
         id: "globalisation",
         title: "Globalisation",
+        tag: "Economics",
         confidenceScore: null,
         lastUpdated: "28/06/2026",
         uploadedBy: "John"
@@ -47,6 +54,7 @@ const featuredQuizzes: Quiz[] = [
     {
         id: "digital-health",
         title: "Digital Health",
+        tag: "Computer Science",
         confidenceScore: null,
         lastUpdated: "28/06/2026",
         uploadedBy: "Adam"
@@ -62,7 +70,7 @@ export default async function Dashboard({ searchParams }: PageProps) {
         <main className="min-h-screen bg-[#121212] px-4">
             <div className="mx-auto max-w-5xl">
                 <Header userName={userName} isLoggedIn={isLoggedIn} />
-                <QuizSection myQuizzes={myQuizzes} featuredQuizzes={featuredQuizzes} />
+                <QuizSection myQuizzes={myQuizzes} publicQuizzes={publicQuizzes} />
             </div>
         </main>
     );
