@@ -71,6 +71,7 @@ export default function CreateQuizPage() {
         const newQuiz = {
             id: Math.random().toString(36).substring(2, 9),
             title: title.trim(),
+            files: files.map(f => ({ id: f.id, name: f.name, size: f.size })),
             tag: tag.trim() || undefined,
             confidenceScore: 0,
             lastUpdated: new Date().toLocaleDateString("en-GB"),

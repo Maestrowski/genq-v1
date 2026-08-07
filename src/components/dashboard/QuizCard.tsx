@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Quiz } from "@/src/types/quiz";
+import { useSearchParams } from "next/navigation";
 
 interface QuizCardProps {
     quiz: Quiz;
@@ -7,9 +8,12 @@ interface QuizCardProps {
 
 // A quiz card component that displays information about a quiz
 export function QuizCard({ quiz }: QuizCardProps) {
+    const searchParams = useSearchParams();
+    const query = searchParams?.toString();
+    const quizHref = query ? `/quiz/${quiz.id}?${query}` : `/quiz/${quiz.id}`;
     return (
         <Link
-            href={`/quiz/${quiz.id}`}
+            href={quizHref}
             className="flex w-full flex-col justify-between rounded-xl border border-[#EDD1B0]/70 bg-[#EDD1B0]/10 p-5 min-h-[175px] transition hover:scale-[1.02] hover:bg-[#EDD1B0]/20"
         >
             {/*Title*/}
