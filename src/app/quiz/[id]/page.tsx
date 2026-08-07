@@ -7,6 +7,7 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { Header } from "@/src/components/dashboard/Header";
 import { Sidebar } from "@/src/components/quiz/Sidebar";
 import { GenerateTestCard } from "@/src/components/quiz/GenerateTestCard";
+import { QuickTestCard } from "@/src/components/quiz/QuickTestCard";
 import { ExistingTestCard } from "@/src/components/quiz/ExistingTestCard";
 import { TestSettingsForm } from "@/src/components/quiz/TestSettingsForm";
 import { CourseFilePreviewModal } from "@/src/components/quiz/CourseFilePreviewModal";
@@ -35,17 +36,12 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
             size: "1.2 MB",
         },
     ]);
-    const [existingTests] = useState<ExistingTest[]>([
-        {
-            id: "test-1",
-            title: "Test 1",
-            dateCreated: "2026-08-01"
-        }
-    ]);
+    const [existingTests, setExistingTests] = useState<ExistingTest[]>([]);
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
 
     const [previewFile, setPreviewFile] = useState<CourseFileItem | null>(null);
 
+    //Load quiz data from local storage
     useEffect(() => {
         const saved = localStorage.getItem("gen_quiz");
         if (saved) {
@@ -59,12 +55,34 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                 if (course) {
                     if (course.files) setCourseFiles(course.files);
                     if (course.title) setDisplayTitle(course.title);
+                    if (course.tests) setExistingTests(course.tests);
                 }
             } catch (e) {
                 console.error("Failed to parse saved quizzes", e);
             }
         }
     }, [courseId]);
+
+    //Save tests to local storage
+    //TODO: Will be replaced with Supabase
+    const saveTestsToLocalStorage = (updatedTests: ExistingTest[]) => {
+        setExistingTests(updatedTests);
+        const saved = localStorage.getItem("gen_quiz");
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                const updated = parsed.map((q: any) => {
+                    if (q.id === courseId || q.title.toLowerCase().replace(/\s+/g, "-") === courseId) {
+                        return { ...q, tests: updatedTests };
+                    }
+                    return q;
+                });
+                localStorage.setItem("gen_quiz", JSON.stringify(updated));
+            } catch (e) {
+                console.error("Failed to save tests", e);
+            }
+        }
+    }
 
     //Sync file updates
     const updateCourseFiles = (updatedFiles: CourseFileItem[]) => {
@@ -151,16 +169,37 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
         }
     };
 
+    //Course title that appears on the top.
     const courseTitle = displayTitle || courseId
         .split("-")
         .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
         .join(" ");
 
 
-
+    //Event handler for custom test form submission.
     const handleFormSubmit = (settings: QuizSettings) => {
-        console.log("Selected quiz settings:", settings);
+        const testNumber = existingTests.length + 1;
+        const newTest: ExistingTest = {
+            id: Math.random().toString(36).substring(2, 9),
+            title: `Test ${testNumber}`,
+            dateCreated: new Date().toLocaleDateString("en-GB"),
+            isCompleted: false,
+            settings,
+        };
+        const updated = [...existingTests, newTest];
+        saveTestsToLocalStorage(updated);
+        setIsGenerating(false);
+    }
 
+    //Event handler for quick test generation
+    const handleQuickTest = () => {
+        const defaultSettings: QuizSettings = {
+            numberOfQuestions: 10,
+            timer: "Off",
+            formats: ["Single choice"],
+            reviewMode: "Review after each question",
+        };
+        handleFormSubmit(defaultSettings);
     }
 
     return (
@@ -208,11 +247,15 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                                     </p>
                                 </div>
                                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                    <QuickTestCard onClick={handleQuickTest} />
                                     <GenerateTestCard onClick={() => setIsGenerating(true)} />
+                                </div>
+                                <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                     {existingTests.map((test) => (
                                         <ExistingTestCard
                                             key={test.id}
                                             test={test}
+                                            onStartQuiz={(id) => console.log("Quiz inititialised for:", id)}
                                             onViewLastQuiz={(id) => console.log("View last quiz", id)}
                                             onRetake={(id) => console.log("Retake quiz", id)} />
                                     ))}

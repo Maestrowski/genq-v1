@@ -16,7 +16,7 @@ export function GenerateTestCard({ onClick }: GenerateTestCardProps) {
                 <Plus size={24} />
             </div>
             <span className="text-base font-semibold text-[#F8F9FA]">
-                Generate New Test
+                Custom Test
             </span>
         </button>
     );
