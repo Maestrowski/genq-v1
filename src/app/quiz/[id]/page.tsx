@@ -36,7 +36,14 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
             size: "1.2 MB",
         },
     ]);
-    const [existingTests, setExistingTests] = useState<ExistingTest[]>([]);
+    const [existingTests, setExistingTests] = useState<ExistingTest[]>([
+        {
+            id: "test-1",
+            title: "Test 1",
+            dateCreated: new Date().toLocaleDateString("en-GB"),
+            isCompleted: true,
+        }
+    ]);
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
 
     const [previewFile, setPreviewFile] = useState<CourseFileItem | null>(null);
@@ -55,7 +62,17 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                 if (course) {
                     if (course.files) setCourseFiles(course.files);
                     if (course.title) setDisplayTitle(course.title);
-                    if (course.tests) setExistingTests(course.tests);
+                    if (course.tests && course.tests.length > 0) {
+                        setExistingTests(course.tests);
+                    } else {
+                        const defaultTest: ExistingTest[] = [{
+                            id: "test-1",
+                            title: "Test 1",
+                            dateCreated: new Date().toLocaleDateString("en-GB"),
+                            isCompleted: true,
+                        }];
+                        setExistingTests(defaultTest);
+                    }
                 }
             } catch (e) {
                 console.error("Failed to parse saved quizzes", e);
@@ -255,9 +272,12 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                                         <ExistingTestCard
                                             key={test.id}
                                             test={test}
-                                            onStartQuiz={(testId) => router.push(`/quiz/${courseId}/test/${testId}?loggedIn=${isLoggedIn}&user=${userName}`)}
-                                            onViewLastQuiz={(id) => console.log("View last quiz", id)}
-                                            onRetake={(id) => console.log("Retake quiz", id)} />
+                                            onStartQuiz={(testId) =>
+                                                router.push(`/quiz/${courseId}/test/${testId}?loggedIn=${isLoggedIn}&user=${userName}`)}
+                                            onViewLastQuiz={(testId) =>
+                                                router.push(`/quiz/${courseId}/review/${testId}?loggedIn=${isLoggedIn}&user=${userName}`)}
+                                            onRetake={(testId) =>
+                                                router.push(`/quiz/${courseId}/test/${testId}?loggedIn=${isLoggedIn}&user=${userName}`)} />
                                     ))}
                                 </div>
                             </div>

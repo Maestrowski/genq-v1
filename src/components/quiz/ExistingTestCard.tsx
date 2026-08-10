@@ -23,7 +23,7 @@ export function ExistingTestCard({ test, onStartQuiz, onViewLastQuiz, onRetake }
                         <button
                             type="button"
                             onClick={() => onViewLastQuiz?.(test.id)}
-                            className="flex-1 rounded-full border border-[#EDD1B0]/6- bg-transparent py-2 text-xs text-[#F9F8FA] transition hover:bg-[#EDD1B0]/20">
+                            className="flex-1 rounded-full border border-[#EDD1B0]/60 bg-transparent py-2 text-xs text-[#F9F8FA] transition hover:bg-[#EDD1B0]/20">
                             View Last Quiz
                         </button>
                         <button

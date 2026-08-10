@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, use } from "react";
+import { useState, useEffect, use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Header } from "@/src/components/dashboard/Header";
 import { dummyQuestions } from "@/src/data/dummyQuiz";
@@ -23,6 +23,8 @@ export default function TestPage({ params }: TestPageProps) {
     const searchParams = useSearchParams();
     const resolvedParams = use(params);
 
+    const [displayTitle, setDisplayTitle] = useState<string | null>(null);
+
     const courseId = resolvedParams.id;
     const testId = resolvedParams.testId;
 
@@ -40,6 +42,75 @@ export default function TestPage({ params }: TestPageProps) {
 
     const currentQuestion = dummyQuestions[currentIndex];
     const isLastQuestion = currentIndex === dummyQuestions.length - 1;
+
+    //Load quiz data from local storage
+    useEffect(() => {
+        const saved = localStorage.getItem("gen_quiz");
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                const course = parsed.find(
+                    (q: any) =>
+                        q.id === courseId ||
+                        q.title.toLowerCase().replace(/\s+/g, "-") === courseId
+                );
+                if (course) {
+                    if (course.title) setDisplayTitle(course.title);
+                }
+            } catch (e) {
+                console.error("Failed to parse saved quizzes", e);
+            }
+        }
+    }, [courseId]);
+
+    //Logic for marking a test as complete in the course page
+    const testComplete = () => {
+        const saved = localStorage.getItem("gen_quiz");
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                const updated = parsed.map((course: any) => {
+                    if (
+                        course.id === courseId ||
+                        course.title.toLowerCase().replace(/\s+/g, "-") === courseId
+                    ) {
+                        const existing = course.tests || [];
+                        const found = existing.some((t: any) =>
+                            t.id === testId ||
+                            t.title.toLowerCase().replace(/\s+/g, "") === testId.toLowerCase().replace(/\s+/g, ""));
+
+                        let updatedTests;
+                        if (found) {
+                            updatedTests = existing.map((t: any) => {
+                                if (
+                                    t.id === testId ||
+                                    t.title.toLowerCase().replace(/\s+/g, "") === testId.toLowerCase().replace(/\s+/g, "")
+                                ) {
+                                    return { ...t, isCompleted: true };
+                                }
+                                return t;
+                            });
+                        } else {
+                            updatedTests = [
+                                ...existing,
+                                {
+                                    id: testId,
+                                    title: "Test 1",
+                                    dateCreated: new Date().toLocaleDateString("en-GB"),
+                                    isCompleted: true
+                                },
+                            ];
+                        }
+                        return { ...course, tests: updatedTests };
+                    }
+                    return course;
+                });
+                localStorage.setItem("gen_quiz", JSON.stringify(updated));
+            } catch (e) {
+                console.error("Failed to mark test as completed", e);
+            }
+        }
+    };
 
     const handleNextClick = () => {
         if (!isRevealed) {
@@ -72,6 +143,7 @@ export default function TestPage({ params }: TestPageProps) {
                         if (JSON.stringify(currentRanks) === JSON.stringify(correctRanks)) score++;
                     }
                 });
+                testComplete();
                 setSummary({
                     totalQuestions: dummyQuestions.length,
                     correctAnswers: score,
@@ -86,10 +158,12 @@ export default function TestPage({ params }: TestPageProps) {
         }
     };
 
-    const courseTitle = courseId
+    const courseTitle = displayTitle || courseId
         .split("-")
         .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
         .join(" ");
+
+
 
     return (
         <main className="min-h-screen bg-[#121212] px-4 pb-12">
@@ -97,7 +171,7 @@ export default function TestPage({ params }: TestPageProps) {
                 <Header userName={userName} isLoggedIn={isLoggedIn} />
                 <div className="mt-8 text-center">
                     <h1 className="text-2xl sm:text-3xl font-bold text-[#F8F9FA]">
-                        {courseTitle} Test 1 Quiz
+                        {courseTitle} Quiz
                     </h1>
                     <p className="mt-2 text-xs text-neutral-400">
                         {currentIndex + 1} / {dummyQuestions.length}
@@ -134,6 +208,7 @@ export default function TestPage({ params }: TestPageProps) {
                             question={currentQuestion}
                             userAnswer={userAnswers[currentQuestion.id] || ""}
                             onChange={(val) => setUserAnswers({ ...userAnswers, [currentQuestion.id]: val })}
+                            onSubmit={handleNextClick}
                             isRevealed={isRevealed} />
                     )}
                     {currentQuestion.type === "true_false" && (

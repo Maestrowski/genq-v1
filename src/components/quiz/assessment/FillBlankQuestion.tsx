@@ -6,10 +6,11 @@ interface FillBlankQuestionProps {
     question: Question;
     userAnswer: string;
     onChange: (text: string) => void;
+    onSubmit?: () => void;
     isRevealed: boolean;
 }
 
-export function FillBlankQuestion({ question, userAnswer, onChange, isRevealed }: FillBlankQuestionProps) {
+export function FillBlankQuestion({ question, userAnswer, onChange, onSubmit, isRevealed }: FillBlankQuestionProps) {
 
     const correctAnswer = typeof question.correctAnswers === "string"
         ? question.correctAnswers
@@ -51,6 +52,12 @@ export function FillBlankQuestion({ question, userAnswer, onChange, isRevealed }
                 maxLength={expectedLength}
                 value={userAnswer}
                 onChange={(e) => onChange(e.target.value.toUpperCase())}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter" && onSubmit) {
+                        e.preventDefault();
+                        onSubmit();
+                    }
+                }}
                 placeholder="Enter answer..."
                 className={`w-full rounded-lg border-2 p-3 text-center text-xl font-bold uppercase outline-none transition-all ${isRevealed
                     ? isCorrect

@@ -1,0 +1,77 @@
+"use client";
+
+import { ChevronRight } from "lucide-react";
+
+interface ReviewOverviewProps {
+    correctQIds: number[];
+    incorrectQIds: number[];
+    onSelectQuestion: (qId: number) => void;
+}
+
+export function ReviewOverview({ correctQIds, incorrectQIds, onSelectQuestion }: ReviewOverviewProps) {
+    return (
+        <div className="rounded-2xl border border-[#EDD1B0]/30 bg-[#161616] p-6 sm:p-8 shadow-2xl space-y-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-left">
+                <div className="space-y-2">
+                    <p className="text-xl font-bold text-[#EDD1B0]">
+                        3/5 correct answers
+                    </p>
+                    <p className="text-sm text-neutral-400">
+                        Time taken: <span className="font-semibold text-white">0 hrs 14 min 23 sec</span>
+                    </p>
+                    <p className="text-sm text-neutral-300">
+                        Overall score: <span className="font-semibold text-emerald-400">60%</span>
+                    </p>
+                </div>
+                <div className="rounded-xl border border-[#EDD1B0]/20 bg-[#121212] p-4 text-left">
+                    <p className="text-xs uppercase font-bold text-[#EDD1B0] tracking-wider mb-1">
+                        Confidence Score
+                    </p>
+                    <p className="text-sm text-neutral-400">
+                        Before: <span className="line-through text-neutral-500">35%</span>
+                    </p>
+                    <p className="text-sm text-neutral-400">
+                        Now: <span className="font-semibold text-emerald-400 mt-1">60%</span>
+                    </p>
+                </div>
+            </div>
+            {/* Correct & Incorrect Question */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-neutral-800">
+                <div className="space-y-3">
+                    <h3 className="text-sm font-semibold text-emerald-400 mb-3 flex items-center gap-2">
+                        Correct Answers
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                        {correctQIds.map((qid) => (
+                            <button
+                                key={qid}
+                                type="button"
+                                onClick={() => onSelectQuestion(qid)}
+                                className="flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 transition">
+                                <span>Q{qid}</span>
+                                <ChevronRight size={14} />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="space-y-3">
+                    <h3 className="text-sm font-semibold text-red-400">
+                        Incorrect answers
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                        {incorrectQIds.map((qid) => (
+                            <button
+                                key={qid}
+                                type="button"
+                                onClick={() => onSelectQuestion(qid)}
+                                className="flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/20 transition">
+                                <span>Q{qid}</span>
+                                <ChevronRight size={14} />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
