@@ -1,76 +1,48 @@
+"use client";
+
 import type { Quiz } from "@/src/types/quiz";
 import { Header } from "@/src/components/dashboard/Header";
 import { QuizSection } from "@/src/components/dashboard/QuizSection";
+import { useUser } from "@/src/hooks/useUser";
+import { useCourses } from "@/src/hooks/useCourses";
 
 //Cards for the quiz list in the dashboard
-// TO BE REPLACED WITH SUPABASE DATA FETCHING
-
 
 //Main page layout
 
-interface PageProps {
-    searchParams: Promise<{
-        loggedIn?: string;
-        user?: string
-    }>;
-}
+export default function Dashboard() {
+    const { isLoggedIn, userName } = useUser();
+    const { myCourses, publicCourses, loading } = useCourses();
 
-const myQuizzes: Quiz[] = [
-    {
-        id: "bayesian-networks",
-        title: "Bayesian Networks",
-        tag: "Computer Science",
-        confidenceScore: 57,
-        lastUpdated: "28/06/2026",
-        uploadedBy: "Maks"
-    },
-    {
-        id: "cybersecurity-principles",
-        title: "Cybersecurity Principles",
-        tag: "Cybersecurity",
-        confidenceScore: 38,
-        lastUpdated: "28/06/2026",
-        uploadedBy: "Maks"
-    },
-];
+    const myQuizzes: Quiz[] = (myCourses || []).map((course) => ({
+        id: course.id,
+        title: course.title,
+        tag: "My Course",
+        confidenceScore: null,
+        lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
+        uploadedBy: userName,
+    }));
 
-const publicQuizzes: Quiz[] = [
-    {
-        id: "quantum-physics",
-        title: "Quantum Physics",
-        tag: "Physics",
+    const postedPublicQuizzes: Quiz[] = (publicCourses || []).map((course) => ({
+        id: course.id,
+        title: course.title,
+        tag: "Public Course",
         confidenceScore: null,
-        lastUpdated: "28/06/2026",
-        uploadedBy: "Robert"
-    },
-    {
-        id: "globalisation",
-        title: "Globalisation",
-        tag: "Economics",
-        confidenceScore: null,
-        lastUpdated: "28/06/2026",
-        uploadedBy: "John"
-    },
-    {
-        id: "digital-health",
-        title: "Digital Health",
-        tag: "Computer Science",
-        confidenceScore: null,
-        lastUpdated: "28/06/2026",
-        uploadedBy: "Adam"
-    }
-];
-
-export default async function Dashboard({ searchParams }: PageProps) {
-    const params = await searchParams;
-    const isLoggedIn = params?.loggedIn === "true";
-    const userName = params?.user || "User";
+        lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
+        uploadedBy: course.user_id,
+    }));
 
     return (
         <main className="min-h-screen bg-[#121212] px-4">
             <div className="mx-auto max-w-5xl">
                 <Header userName={userName} isLoggedIn={isLoggedIn} />
-                <QuizSection myQuizzes={myQuizzes} publicQuizzes={publicQuizzes} />
+                {loading ? (
+                    <div className="mt-12 text-center text-sm text-[#EDD1B0]">
+                        Loading your courses from Supabase...
+                    </div>
+                ) : (
+                    <QuizSection myQuizzes={myQuizzes} publicQuizzes={postedPublicQuizzes} />
+                )}
             </div>
         </main>
     );

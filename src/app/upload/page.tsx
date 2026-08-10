@@ -1,22 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Header } from "@/src/components/dashboard/Header";
 import { FileSidebar, type UploadedFile } from "@/src/components/upload/FileSidebar";
 import { FileDropzone } from "@/src/components/upload/FileDropzone";
 import { PasteTextModal } from "@/src/components/upload/PasteTextModal";
 import { FilePreviewModal } from "@/src/components/upload/FilePreviewModal";
 import { CheckSquare, Square, ArrowLeft } from "lucide-react";
+import { ArrowLeftIcon } from "@heroicons/react/24/outline";
+import { useUser } from "@/src/hooks/useUser";
+import { createClient } from "@/src/lib/supabase/client";
 
 //The page that lets you see the Upload Course page from the prototype
 export default function CreateQuizPage() {
     const router = useRouter();
-    const searchParams = useSearchParams();
+    const supabase = createClient();
 
     //Check if user is logged in
-    const isLoggedIn = searchParams?.get("loggedIn") === "true";
-    const userName = searchParams?.get("user") || "user";
+    const { isLoggedIn, userName } = useUser();
 
     //State management
     const [files, setFiles] = useState<UploadedFile[]>([]);
@@ -28,6 +30,7 @@ export default function CreateQuizPage() {
     const [showPasteModal, setShowPasteModal] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [previewFile, setPreviewFile] = useState<UploadedFile | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     //File formatting
     const formatFileSize = (bytes: number) => {
@@ -55,47 +58,70 @@ export default function CreateQuizPage() {
     };
 
     //Course upload section
-    const handleGenerateCourse = (e: React.FormEvent) => {
+    const handleGenerateCourse = async (e: React.FormEvent) => {
         e.preventDefault();
+
         if (!title.trim()) {
             setErrorMessage("Quiz title is required.");
             return;
         }
-        if (files.length === 0 && !pastedText.trim()) {
+        if (files.length === 0) {
             setErrorMessage("Please upload at least one file or paste course text.");
             return;
         }
         setErrorMessage("");
+        setIsSubmitting(true);
 
-        //Create new Quiz Object
-        const newQuiz = {
-            id: Math.random().toString(36).substring(2, 9),
-            title: title.trim(),
-            files: files.map(f => ({ id: f.id, name: f.name, size: f.size })),
-            tag: tag.trim() || undefined,
-            confidenceScore: 0,
-            lastUpdated: new Date().toLocaleDateString("en-GB"),
-            uploadedBy: userName,
-            isPrivate: isPrivate,
-            isPublic: isPublic,
-        };
+        try {
+            //Fetch authenticated user
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                setErrorMessage("You must be logged in to create a course.");
+                setIsSubmitting(false);
+                return;
+            }
+            //Upload files to Supabase Storage
+            const { data: courseData, error: courseError } = await supabase
+                .from("courses")
+                .insert({
+                    user_id: user.id,
+                    title: title.trim(),
+                    is_public: isPublic,
+                })
+                .select()
+                .single();
 
-        const existingQuizzes =
-            JSON.parse(localStorage.getItem("gen_quiz") || "[]");
-        localStorage.setItem("gen_quiz",
-            JSON.stringify([...existingQuizzes, newQuiz]));
+            if (courseError) throw courseError;
 
-        //Redirect back to main page while keeping login credentials
-        const queryString = searchParams?.toString();
-        router.push(queryString ? `/?${queryString}` : "/");
+            //Upload files to Supabase
+            for (const fileObj of files) {
+                const filePath = `${user.id}/${courseData.id}/${fileObj.name}`;
+
+                //upload to Storage bucket
+                const { error: uploadError } = await supabase.storage
+                    .from("course-files")
+                    .upload(filePath, fileObj.file, { upsert: true });
+                if (uploadError) console.error("Storage upload error:", uploadError);
+
+                //Record file metadata in database
+                await supabase.from("course_files").insert({
+                    course_id: courseData.id,
+                    name: fileObj.name,
+                    size: fileObj.size,
+                    file_path: filePath,
+                });
+            }
+            setIsSubmitting(false);
+            router.push(`/quiz/${courseData.id}`);
+        } catch (error: any) {
+            console.error("Error uploading files:", error);
+            setErrorMessage("Failed to upload files. Please try again.");
+            setIsSubmitting(false);
+        }
     };
 
-
-
-    //Handle saving pasted text as a .txt file
     const handleSavePastedText = (text: string) => {
-        const file = new File([text], `Pasted_Note_${files.length + 1},txt`,
-            { type: "text/plain" });
+        const file = new File([text], `Pasted_Note_${files.length + 1}.txt`, { type: "text/plain" });
         const newUploadedFile: UploadedFile = {
             id: Math.random().toString(36).substring(2, 9),
             file,
@@ -103,7 +129,7 @@ export default function CreateQuizPage() {
             size: formatFileSize(file.size),
         };
         setFiles((prev) => [...prev, newUploadedFile]);
-        setPastedText("");
+        setPastedText("")
     };
 
     return (
@@ -116,7 +142,7 @@ export default function CreateQuizPage() {
                     onClick={() => router.back()}
                     className="mb-4 flex items-center gap-2 text-neutral-400 hover:text-[#EDD1B0] transition-colors"
                 >
-                    <ArrowLeft size={16} />
+                    <ArrowLeftIcon className="h-4 w-4" />
                     Back to Dashboard
                 </button>
                 <div className="mt-4 flex flex-col gap-6 rounded-2xl border border-[#EDD1B0] bg-[#161616] p-6 lg:flex-row">
@@ -185,18 +211,13 @@ export default function CreateQuizPage() {
                                             setIsPrivate(!isPrivate);
                                             if (!isPrivate) setIsPublic(false)
                                         }}
-                                        className="hidden" />
-                                    {isPrivate ?
-                                        <CheckSquare size={18}
-                                            className="text-[#EDD1B0]" />
-                                        : <Square size={18}
-                                            className="text-neutral-500" />}
+                                        className="h-4 w-4 rounded accent-[#EDD1B0] cursor.pointer" />
                                     <span>Private</span>
                                 </label>
                                 {/* Public Checkbox*/}
                                 <label
                                     className={`flex items-center gap-2 cursor-pointer text-sm text-[#F8F9FA] 
-                                        ${isLoggedIn ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                                        ${isLoggedIn ? "cursor-not-allowed" : "cursor-pointer"
                                         } `}
                                     title={!isLoggedIn ? "Log in required" : ""}>
                                     <input
@@ -208,12 +229,7 @@ export default function CreateQuizPage() {
                                             setIsPublic(!isPublic);
                                             if (!isPublic) setIsPrivate(false)
                                         }}
-                                        className="hidden" />
-                                    {isPublic ?
-                                        <CheckSquare size={18}
-                                            className="text-[#EDD1B0]" />
-                                        : <Square size={18}
-                                            className="text-neutral-500" />}
+                                        className="h-4 w-4 rounded accent-[#EDD1B0] cursor.pointer" />
                                     <span>Public
                                         {!isLoggedIn &&
                                             <span className="text-[10px] text-neutral-500">
@@ -241,6 +257,5 @@ export default function CreateQuizPage() {
                 />
             )}
         </main>
-    )
-
+    );
 }

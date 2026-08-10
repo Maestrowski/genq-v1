@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState, useEffect, use } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Header } from "@/src/components/dashboard/Header";
@@ -8,6 +8,7 @@ import { dummyQuestions } from "@/src/data/dummyQuiz";
 import { ReviewOverview } from "@/src/components/quiz/review/ReviewOverview";
 import { AIEvalReview } from "@/src/components/quiz/review/AIEvalReview";
 import { QuestionReviewDetail } from "@/src/components/quiz/review/QuestionReviewDetail";
+import { useUser } from "@/src/hooks/useUser";
 
 interface ReviewPageProps {
     params: Promise<{
@@ -26,14 +27,13 @@ const dummyUserAnswers: Record<number, any> = {
 
 export default function AssessmentReviewPage({ params }: ReviewPageProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
     const resolvedParams = use(params);
 
     const courseId = resolvedParams.id;
     const testId = resolvedParams.testId;
 
-    const isLoggedIn = searchParams?.get("loggedIn") === "true";
-    const userName = searchParams?.get("user") || "user";
+    //Check if user is logged in
+    const { isLoggedIn, userName } = useUser();
 
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
     const [viewMode, setViewMode] = useState<"summary" | "question" | "ai_explain">("summary");

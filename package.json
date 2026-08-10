@@ -9,10 +9,11 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@heroicons/react": "^2.2.0",
     "@langchain/core": "^1.2.4",
     "@langchain/google-genai": "^2.2.0",
     "@supabase/ssr": "^0.12.4",
-    "@supabase/supabase-js": "^2.112.0",
+    "@supabase/supabase-js": "^2.112.2",
     "clsx": "^2.1.1",
     "langchain": "^1.5.4",
     "lucide-react": "^1.28.0",

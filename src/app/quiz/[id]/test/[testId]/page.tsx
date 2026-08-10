@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, use } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Header } from "@/src/components/dashboard/Header";
 import { dummyQuestions } from "@/src/data/dummyQuiz";
 import { SingleChoiceQuestion } from "@/src/components/quiz/assessment/SingleChoiceQuestion";
@@ -10,6 +10,7 @@ import { FillBlankQuestion } from "@/src/components/quiz/assessment/FillBlankQue
 import { RankingQuestion } from "@/src/components/quiz/assessment/RankingQuestion";
 import { QuizSummaryModal } from "@/src/components/quiz/assessment/QuizSummaryModal";
 import type { QuizSummary } from "@/src/types/assessment";
+import { useUser } from "@/src/hooks/useUser";
 
 interface TestPageProps {
     params: Promise<{
@@ -20,7 +21,6 @@ interface TestPageProps {
 
 export default function TestPage({ params }: TestPageProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
     const resolvedParams = use(params);
 
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
@@ -28,8 +28,8 @@ export default function TestPage({ params }: TestPageProps) {
     const courseId = resolvedParams.id;
     const testId = resolvedParams.testId;
 
-    const isLoggedIn = searchParams?.get("loggedIn") === "true";
-    const userName = searchParams?.get("user") || "user";
+    //Check if user is logged in
+    const { isLoggedIn, userName } = useUser();
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isRevealed, setIsRevealed] = useState(false);

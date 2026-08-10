@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, use } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { Header } from "@/src/components/dashboard/Header";
@@ -12,6 +12,7 @@ import { ExistingTestCard } from "@/src/components/quiz/ExistingTestCard";
 import { TestSettingsForm } from "@/src/components/quiz/TestSettingsForm";
 import { CourseFilePreviewModal } from "@/src/components/quiz/CourseFilePreviewModal";
 import type { CourseFileItem, ExistingTest, QuizSettings } from "@/src/types/course";
+import { useUser } from "@/src/hooks/useUser";
 
 interface QuizPageProps {
     params: Promise<{ id: string; }>;
@@ -19,31 +20,16 @@ interface QuizPageProps {
 
 export default function CourseQuizPage({ params }: QuizPageProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
 
     //Check if user is logged in
-    const isLoggedIn = searchParams?.get("loggedIn") === "true";
-    const userName = searchParams?.get("user") || "user";
+    const { isLoggedIn, userName } = useUser();
 
     const resolvedParams = use(params);
     const courseId = resolvedParams.id;
 
     const [isGenerating, setIsGenerating] = useState(false);
-    const [courseFiles, setCourseFiles] = useState<CourseFileItem[]>([
-        {
-            id: "abc-123",
-            name: "Dummy Test",
-            size: "1.2 MB",
-        },
-    ]);
-    const [existingTests, setExistingTests] = useState<ExistingTest[]>([
-        {
-            id: "test-1",
-            title: "Test 1",
-            dateCreated: new Date().toLocaleDateString("en-GB"),
-            isCompleted: true,
-        }
-    ]);
+    const [courseFiles, setCourseFiles] = useState<CourseFileItem[]>([]);
+    const [existingTests, setExistingTests] = useState<ExistingTest[]>([]);
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
 
     const [previewFile, setPreviewFile] = useState<CourseFileItem | null>(null);

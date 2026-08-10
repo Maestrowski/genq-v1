@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { CircleUserRound, LogOut, ChevronDown } from "lucide-react";
+import { useUser } from "@/src/hooks/useUser";
+import { createClient } from "@/src/lib/supabase/client";
 
 interface HeaderProps {
     userName?: string;
@@ -13,24 +15,25 @@ interface HeaderProps {
 // Header of the website displaying logo and either user profile dropdown or auth buttons
 export function Header({ userName: propUserName, isLoggedIn: propIsLoggedIn }: HeaderProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
+    const supabase = createClient();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-    const isLoggedIn = searchParams?.get("loggedIn") === "true" || propIsLoggedIn;
-    const userName = searchParams?.get("user") || propUserName;
+    //Check if user is logged in
+    const { isLoggedIn, userName } = useUser();
 
-    const handleSignOut = () => {
+    const handleSignOut = async () => {
         setIsDropdownOpen(false);
-        // Redirects back to home page without loggedIn query parameters
+        // Sign out from Supabase session
+        await supabase.auth.signOut();
         router.push("/");
+        router.refresh();
     };
-
-    const query = searchParams?.toString();
-    const logoHref = query ? `/?${query}` : "/"
 
     return (
         <header className="flex items-center justify-between py-6">
-            <Link href={logoHref} className="text-4xl text-[#F8F9FA]">
+            <Link
+                href="/"
+                className="text-4xl text-[#F8F9FA]">
                 GenQ
             </Link>
 
