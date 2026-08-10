@@ -255,7 +255,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                                         <ExistingTestCard
                                             key={test.id}
                                             test={test}
-                                            onStartQuiz={(id) => console.log("Quiz inititialised for:", id)}
+                                            onStartQuiz={(testId) => router.push(`/quiz/${courseId}/test/${testId}?loggedIn=${isLoggedIn}&user=${userName}`)}
                                             onViewLastQuiz={(id) => console.log("View last quiz", id)}
                                             onRetake={(id) => console.log("Retake quiz", id)} />
                                     ))}
