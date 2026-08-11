@@ -40,10 +40,22 @@ export function CourseFilePreviewModal({ file, onClose }: CourseFilePreviewModal
                             {file.content}
                         </pre>
                     ) : file.url ? (
-                        <iframe
-                            src={file.url}
-                            title={file.name}
-                            className="h-[450px] w-full rounded-lg border-0 bg-white" />
+                        fileExtension === "pdf" ? (
+                            <object
+                                data={file.url}
+                                type="application/pdf"
+                                className="h-[500px] w-full rounded-lg bg-white">
+                                <iframe
+                                    src={file.url}
+                                    title={file.name}
+                                    className="h-[450px] w-full rounded-lg border-0 bg-white" />
+                            </object>
+                        ) : (
+                            <iframe
+                                src={file.url}
+                                title={file.name}
+                                className="h-[450px] w-full rounded-lg border-0 bg-white" />
+                        )
                     ) : (
                         <div className="py-16 text-center text-xs text-neutral-400">
                             <p className="text-sm font-medium text-[#F8F9FA] mb-1">

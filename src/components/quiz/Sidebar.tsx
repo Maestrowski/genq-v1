@@ -13,6 +13,7 @@ export interface UploadedFile {
 
 interface SidebarProps {
     files: CourseFileItem[];
+    onRemoveFile?: (fileId: string) => void;
     onAddFiles?: (files: FileList) => void;
     onPreviewFile?: (file: CourseFileItem) => void;
 }

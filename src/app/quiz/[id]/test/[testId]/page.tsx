@@ -11,6 +11,7 @@ import { RankingQuestion } from "@/src/components/quiz/assessment/RankingQuestio
 import { QuizSummaryModal } from "@/src/components/quiz/assessment/QuizSummaryModal";
 import type { QuizSummary } from "@/src/types/assessment";
 import { useUser } from "@/src/hooks/useUser";
+import { createClient } from "@/src/lib/supabase/client";
 
 interface TestPageProps {
     params: Promise<{
@@ -19,8 +20,17 @@ interface TestPageProps {
     }>;
 }
 
+const QUESTION_POINTS: Record<string, number> = {
+    ranking: 10,
+    multiple: 8,
+    blank: 6,
+    single: 4,
+    true_false: 2,
+};
+
 export default function TestPage({ params }: TestPageProps) {
     const router = useRouter();
+    const supabase = createClient();
     const resolvedParams = use(params);
 
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
@@ -31,6 +41,8 @@ export default function TestPage({ params }: TestPageProps) {
     //Check if user is logged in
     const { isLoggedIn, userName } = useUser();
 
+    const [questions, setQuestions] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isRevealed, setIsRevealed] = useState(false);
     const [userAnswers, setUserAnswers] = useState<Record<number, any>>({});
@@ -38,132 +50,190 @@ export default function TestPage({ params }: TestPageProps) {
         5: ["Gigabyte (GB)", "Kilobyte (kB)", "Terabyte (TB)", "Megabyte (MB)"],
     });
 
-    const [summary, setSummary] = useState<QuizSummary | null>(null);
+    const [questionStartTime, setQuestionStartTime] = useState<number>(Date.now());
+    const [timePerQuestion, setTimePerQuestion] = useState<Record<number, number>>({});
 
-    const currentQuestion = dummyQuestions[currentIndex];
-    const isLastQuestion = currentIndex === dummyQuestions.length - 1;
+    const [summary, setSummary] = useState<QuizSummary | null>(null);
 
     //Load quiz data from local storage
     useEffect(() => {
-        const saved = localStorage.getItem("gen_quiz");
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                const course = parsed.find(
-                    (q: any) =>
-                        q.id === courseId ||
-                        q.title.toLowerCase().replace(/\s+/g, "-") === courseId
-                );
-                if (course) {
-                    if (course.title) setDisplayTitle(course.title);
-                }
-            } catch (e) {
-                console.error("Failed to parse saved quizzes", e);
+        const fetchTestDetails = async () => {
+            setLoading(true);
+
+            //Fetch Course Title
+            const { data: course } = await supabase
+                .from("courses")
+                .select("title")
+                .eq("id", courseId)
+                .single();
+
+            if (course) {
+                setDisplayTitle(course.title);
             }
+            //Fetch Questions from Supabase
+            const { data: dbQuestions } = await supabase
+                .from("questions")
+                .select("*")
+                .eq("quiz_id", testId)
+                .order("created_at", { ascending: true });
+            if (dbQuestions && dbQuestions.length > 0) {
+                setQuestions(
+                    dbQuestions.map((q, idx) => ({
+                        id: idx + 1,
+                        dbId: q.id,
+                        type: q.type,
+                        questionText: q.question_text,
+                        choices: q.choices,
+                        correctAnswer: q.correct_answer,
+                        rankingItems: q.ranking_items,
+                    }))
+                );
+            } else {
+                setQuestions(dummyQuestions);
+            }
+            setLoading(false);
+        };
+        if (courseId && testId) {
+            fetchTestDetails();
         }
     }, [courseId]);
 
-    //Logic for marking a test as complete in the course page
-    const testComplete = () => {
-        const saved = localStorage.getItem("gen_quiz");
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                const updated = parsed.map((course: any) => {
-                    if (
-                        course.id === courseId ||
-                        course.title.toLowerCase().replace(/\s+/g, "-") === courseId
-                    ) {
-                        const existing = course.tests || [];
-                        const found = existing.some((t: any) =>
-                            t.id === testId ||
-                            t.title.toLowerCase().replace(/\s+/g, "") === testId.toLowerCase().replace(/\s+/g, ""));
+    const activeQuestions = questions.length > 0 ? questions : dummyQuestions;
+    const currentQuestion = activeQuestions[currentIndex];
+    const isLastQuestion = currentIndex === activeQuestions.length - 1;
 
-                        let updatedTests;
-                        if (found) {
-                            updatedTests = existing.map((t: any) => {
-                                if (
-                                    t.id === testId ||
-                                    t.title.toLowerCase().replace(/\s+/g, "") === testId.toLowerCase().replace(/\s+/g, "")
-                                ) {
-                                    return { ...t, isCompleted: true };
-                                }
-                                return t;
-                            });
-                        } else {
-                            updatedTests = [
-                                ...existing,
-                                {
-                                    id: testId,
-                                    title: "Test 1",
-                                    dateCreated: new Date().toLocaleDateString("en-GB"),
-                                    isCompleted: true
-                                },
-                            ];
-                        }
-                        return { ...course, tests: updatedTests };
-                    }
-                    return course;
-                });
-                localStorage.setItem("gen_quiz", JSON.stringify(updated));
-            } catch (e) {
-                console.error("Failed to mark test as completed", e);
-            }
+    //Logic for marking a test as complete in the course page
+    const testComplete = async (earnedPoints: number, maxPoints: number, calculatedProficiency: number) => {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase
+            .from("quizzes")
+            .update({ is_completed: true })
+            .eq("id", testId);
+
+        if (user) {
+            await supabase.from("user_quiz_results").insert({
+                user_id: user.id,
+                quiz_id: testId,
+                score: earnedPoints,
+                total_questions: maxPoints,
+                proficiency_score: calculatedProficiency,
+                user_answers: userAnswers,
+            });
         }
     };
 
-    const handleNextClick = () => {
+    const handleNextClick = async () => {
         if (!isRevealed) {
+            //Record time spent answering this question
+            const timeSpent = (Date.now() - questionStartTime) / 1000;
+            setTimePerQuestion((prev) => ({ ...prev, [currentQuestion.id]: timeSpent }));
             setIsRevealed(true);
         } else {
             if (isLastQuestion) {
-                let score = 0;
-                dummyQuestions.forEach((q) => {
+                let totalEarnedPoints = 0;
+                let baseMaxPoints = 0;
+                let totalMaxPossiblePoints = 0;
+                let correctCount = 0;
+                let streak = 0;
+                activeQuestions.forEach((q) => {
+                    baseMaxPoints += (QUESTION_POINTS[q.type] || 4);
+                    const basePoints = QUESTION_POINTS[q.type] || 4;
+                    totalMaxPossiblePoints += basePoints;
                     const ans = userAnswers[q.id];
-                    const targetAns = q.correctAnswers || q.correctAnswers;
+                    const targetAns = q.correctAnswer || q.correctAnswers;
+                    let isCorrect = false;
                     if (q.type == "single" || q.type === "true_false") {
-                        if (Array.isArray(targetAns)) {
-                            if (targetAns.includes(ans)) score++;
-                        } else if (ans == targetAns) {
-                            score++;
-                        }
+                        isCorrect = Array.isArray(targetAns) ?
+                            targetAns.includes(ans) : ans == targetAns;
                     } else if (q.type === "multiple") {
                         const correctArr = Array.isArray(targetAns) ?
                             [...targetAns].sort().join(",") : String(targetAns || "");
                         const userArr = Array.isArray(ans)
                             ? [...ans].sort().join(",") : String(ans || "");
-                        if (correctArr === userArr) score++;
+                        isCorrect = correctArr === userArr;
                     } else if (q.type === "blank") {
                         const correctStr = Array.isArray(targetAns)
                             ? targetAns[0] : String(targetAns || "");
-                        if ((ans || "").trim().toUpperCase() === correctStr.trim().toUpperCase()) score++;
+                        isCorrect = (ans || "").trim().toUpperCase() === correctStr.trim().toUpperCase();
                     } else if (q.type === "ranking") {
                         const currentRanks = rankedItemsState[q.id];
                         const correctRanks = q.rankingItems || [];
-                        if (JSON.stringify(currentRanks) === JSON.stringify(correctRanks)) score++;
+                        isCorrect = JSON.stringify(currentRanks) === JSON.stringify(correctRanks);
+                    }
+                    if (isCorrect) {
+                        correctCount++;
+                        streak++;
+                        let questionPoints = basePoints;
+
+                        //Speed bonus +1 point for answering in under 30 seconds
+                        const secondsTaken = timePerQuestion[q.id] || 0;
+                        if (secondsTaken > 0 && secondsTaken <= 30) {
+                            questionPoints += 1;
+                        }
+                        // Streak bonus (+1 point for 3 or more consecutive correct answers)
+                        if (streak >= 3) {
+                            questionPoints += 1;
+                        }
+                        totalEarnedPoints += questionPoints;
+                    } else {
+                        streak = 0; //Reset Streak
                     }
                 });
-                testComplete();
+
+                const maxSpeedBonus = activeQuestions.length * 1;
+                const maxStreakBonus = Math.max(0, activeQuestions.length - 2);
+
+                totalMaxPossiblePoints = baseMaxPoints + maxSpeedBonus + maxStreakBonus;
+
+                //Fetch past 4 completed tests from Supabase to compute 5-exam moving average
+                const { data: { user } } = await supabase.auth.getUser();
+                let pastExamResults: any[] = [];
+                if (user) {
+                    const { data } = await supabase
+                        .from("user_quiz_results")
+                        .select("score, total_questions")
+                        .eq("user_id", user.id)
+                        .order("created_at", { ascending: false })
+                        .limit(4);
+                    if (data) pastExamResults = data;
+                }
+                // Combine current exam results with past 4 exams
+                const allExams = [
+                    { score: totalEarnedPoints, total_questions: totalMaxPossiblePoints },
+                    ...pastExamResults,
+                ];
+                const sumScore = allExams.reduce((acc, curr) => acc + curr.score, 0);
+                const sumMax = allExams.reduce((acc, curr) => acc + curr.total_questions, 0);
+                const averagePoints = sumMax > 0 ? sumScore / sumMax : 0;
+                const topicCoverageRatio = 1.0;
+                const finalProficiency = Math.min(100, Math.round(averagePoints * topicCoverageRatio * 100));
+                await testComplete(totalEarnedPoints, totalMaxPossiblePoints, finalProficiency);
                 setSummary({
-                    totalQuestions: dummyQuestions.length,
-                    correctAnswers: score,
-                    totalPoints: score,
+                    totalQuestions: activeQuestions.length,
+                    correctAnswers: correctCount,
+                    totalPoints: totalEarnedPoints,
                     timeSpent: "1 min 30 sec",
-                    proficiencyScore: 35,
+                    proficiencyScore: finalProficiency,
                 });
             } else {
                 setIsRevealed(false);
                 setCurrentIndex((prev) => prev + 1);
+                setQuestionStartTime(Date.now());
             }
         }
     };
 
-    const courseTitle = displayTitle || courseId
-        .split("-")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ");
+    const courseTitle = displayTitle || "Quiz";
 
-
+    if (loading) {
+        return (
+            <main className="min-h-screen bg-[#121212] px-4 pb-12 flex items-center justify-center">
+                <div className="text-center text-sm text-[#EDD1B0]">
+                    Loading Test...
+                </div>
+            </main>
+        )
+    }
 
     return (
         <main className="min-h-screen bg-[#121212] px-4 pb-12">
@@ -174,7 +244,7 @@ export default function TestPage({ params }: TestPageProps) {
                         {courseTitle} Quiz
                     </h1>
                     <p className="mt-2 text-xs text-neutral-400">
-                        {currentIndex + 1} / {dummyQuestions.length}
+                        {currentIndex + 1} / {activeQuestions.length}
                     </p>
                 </div>
                 <div className="mt-8 rounded-2xl border border-[#EDD1B0]/30 bg-[#161616] p-6 sm:p-8 shadow-2xl">
@@ -244,8 +314,9 @@ export default function TestPage({ params }: TestPageProps) {
                             setCurrentIndex(0);
                             setIsRevealed(false);
                             setUserAnswers({});
+                            setQuestionStartTime(Date.now());
                         }}
-                        onBackToCourse={() => router.push(`/quiz/${courseId}?loggedIn=${isLoggedIn}&user=${userName}`)} />
+                        onBackToCourse={() => router.push(`/quiz/${courseId}`)} />
                 )}
             </div>
         </main>

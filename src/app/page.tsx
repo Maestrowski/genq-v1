@@ -18,7 +18,7 @@ export default function Dashboard() {
         id: course.id,
         title: course.title,
         tag: "My Course",
-        confidenceScore: null,
+        confidenceScore: course.confidenceScore ?? null,
         lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
         uploadedBy: userName,
     }));

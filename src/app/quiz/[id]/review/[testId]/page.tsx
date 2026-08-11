@@ -2,13 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useEffect, use } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { Header } from "@/src/components/dashboard/Header";
 import { dummyQuestions } from "@/src/data/dummyQuiz";
 import { ReviewOverview } from "@/src/components/quiz/review/ReviewOverview";
 import { AIEvalReview } from "@/src/components/quiz/review/AIEvalReview";
 import { QuestionReviewDetail } from "@/src/components/quiz/review/QuestionReviewDetail";
 import { useUser } from "@/src/hooks/useUser";
+import { createClient } from "@/src/lib/supabase/client";
 
 interface ReviewPageProps {
     params: Promise<{
@@ -17,16 +18,9 @@ interface ReviewPageProps {
     }>;
 }
 
-const dummyUserAnswers: Record<number, any> = {
-    1: "B",
-    2: ["A", "C"],
-    3: "HTTPS",
-    4: "True",
-    5: ["Terabyte (TB)", "Megabyte (MB)", "Gigabyte (GB)", "Kilobyte (kB)"],
-};
-
 export default function AssessmentReviewPage({ params }: ReviewPageProps) {
     const router = useRouter();
+    const supabase = createClient();
     const resolvedParams = use(params);
 
     const courseId = resolvedParams.id;
@@ -36,31 +30,110 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
     const { isLoggedIn, userName } = useUser();
 
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
+    const [questions, setQuestions] = useState<any[]>([]);
+    const [userAnswers, setUserAnswers] = useState<Record<number, any>>({});
+    const [correctQIds, setCorrectQIds] = useState<number[]>([]);
+    const [incorrectQIds, setIncorrectQIds] = useState<number[]>([]);
+    const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState<"summary" | "question" | "ai_explain">("summary");
     const [selectedQId, setSelectedQId] = useState<number>(2);
 
     useEffect(() => {
-        const saved = localStorage.getItem("gen_quiz");
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                const course = parsed.find(
-                    (q: any) => q.id === courseId || q.title.toLowerCase().replace(/\s+/g, "-") === courseId
-                );
-                if (course && course.title) setDisplayTitle(course.title);
-            } catch (e) {
-                console.error("Failed to load title", e);
+        const fetchReviewData = async () => {
+            setLoading(true);
+            // Fetch course title
+            const { data: course } = await supabase
+                .from("courses")
+                .select("title")
+                .eq("id", courseId)
+                .single();
+            if (course) {
+                setDisplayTitle(course.title);
             }
+            //Fetch questions from the database
+            const { data: dbQuestions } = await supabase
+                .from("questions")
+                .select("*")
+                .eq("quiz_id", testId)
+                .order("created_at", { ascending: true });
+
+            const activeQuestions =
+                dbQuestions && dbQuestions.length > 0
+                    ? dbQuestions.map((q, idx) => ({
+                        id: idx + 1,
+                        dbId: q.id,
+                        type: q.type,
+                        questionText: q.question_text,
+                        choices: q.choices,
+                        correctAnswer: q.correct_answer,
+                        rankingItems: q.ranking_items,
+                    }))
+                    : dummyQuestions;
+            setQuestions(activeQuestions);
+            //Fetch submitted test results
+            const { data: result } = await supabase
+                .from("user_quiz_results")
+                .select("user_answers")
+                .eq("quiz_id", testId)
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .single();
+
+            const savedAnswers = result?.user_answers || {};
+            setUserAnswers(savedAnswers);
+            const correctList: number[] = [];
+            const incorrectList: number[] = [];
+
+            activeQuestions.forEach((q: any) => {
+                const ans = savedAnswers[q.id];
+                const targetAns = q.correctAnswer || q.correctAnswers;
+                let isCorrect = false;
+                if (q.type === "single" || q.type === "true_false") {
+                    isCorrect = Array.isArray(targetAns)
+                        ? targetAns.includes(ans)
+                        : ans == targetAns;
+                } else if (q.type === "multiple") {
+                    const correctArr = Array.isArray(targetAns)
+                        ? [...targetAns].sort().join(",")
+                        : String(targetAns || "");
+                    const userArr = Array.isArray(ans)
+                        ? [...ans].sort().join(",")
+                        : String(ans || "");
+                    isCorrect = correctArr === userArr;
+                } else if (q.type === "blank") {
+                    const correctStr = Array.isArray(targetAns) ? targetAns[0] : String(targetAns || "");
+                    isCorrect = (ans || "").trim().toUpperCase() === correctStr.trim().toUpperCase();
+                } else if (q.type === "ranking") {
+                    isCorrect = JSON.stringify(ans) === JSON.stringify(q.rankingItems);
+                }
+                if (isCorrect) {
+                    correctList.push(q.id);
+                } else {
+                    incorrectList.push(q.id);
+                }
+            });
+            setCorrectQIds(correctList);
+            setIncorrectQIds(incorrectList);
+            setLoading(false);
+        };
+        if (courseId && testId) {
+            fetchReviewData();
         }
-    }, [courseId]);
+    }, [courseId, testId]);
 
-    const courseTitle = displayTitle || courseId
-        .split("-")
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(" ");
-
+    const courseTitle = displayTitle;
+    const activeQuestionsList = questions.length > 0 ? questions : dummyQuestions;
     const currentQ = dummyQuestions.find((q) => q.id == selectedQId) || dummyQuestions[0];
 
+    if (loading) {
+        return (
+            <main className="min-h-screen bg-[#121212] px-4 pb-8 flex items-center justify-center">
+                <div className="text-center text-sm text-[#EDD1B0]">
+                    Loading assessment review...
+                </div>
+            </main>
+        )
+    }
     return (
         <main className="min-h-screen bg-[#121212] px-4 pb-8">
             <div className="mx-auto max-w-4xl">
@@ -68,10 +141,9 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                 <div className="mt-3 mb-2">
                     <button
                         type="button"
-                        onClick={() => router.push(`/quiz/${courseId}?loggedIn=${isLoggedIn}&user=${userName}`)}
+                        onClick={() => router.push(`/quiz/${courseId}`)}
                         className="inline-flex items-center text-[#EDD1B0] hover:text-[#F8F9FA] transition-colors text-sm">
-                        <ArrowLeft size={18}
-                            className="mr-1.5" />
+                        <ArrowLeftIcon className="h-4 w-4 mr-1.5" />
                         Back to Course
                     </button>
                 </div>
@@ -92,7 +164,7 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                 {viewMode === "question" && (
                     <QuestionReviewDetail
                         question={currentQ}
-                        userAnswer={dummyUserAnswers[currentQ.id]}
+                        userAnswer={userAnswers[currentQ.id]}
                         onExplain={() => setViewMode("ai_explain")}
                         onPrevQuestion={() => {
                             if (selectedQId > 1) {
@@ -100,7 +172,7 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                             }
                         }}
                         onNextQuestion={() => {
-                            if (selectedQId < dummyQuestions.length) {
+                            if (selectedQId < activeQuestionsList.length) {
                                 setSelectedQId((prev) => prev + 1);
                             } else {
                                 setViewMode("summary");
