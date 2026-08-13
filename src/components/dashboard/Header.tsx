@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { CircleUserRound, LogOut, ChevronDown } from "lucide-react";
 import { useUser } from "@/src/hooks/useUser";
 import { createClient } from "@/src/lib/supabase/client";
+import { usePathname } from "next/navigation";
 
 interface HeaderProps {
     userName?: string;
@@ -17,6 +18,7 @@ export function Header({ userName: propUserName, isLoggedIn: propIsLoggedIn }: H
     const router = useRouter();
     const supabase = createClient();
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const pathname = usePathname();
 
     //Check if user is logged in
     const { isLoggedIn, userName } = useUser();
@@ -69,9 +71,8 @@ export function Header({ userName: propUserName, isLoggedIn: propIsLoggedIn }: H
             ) : (
                 <div className="flex items-center gap-3">
                     <Link
-                        href="/auth/login"
-                        className="rounded-full border border-[#EDD1B0]/70 bg-[#EDD1B0]/10 px-6 py-2 text-[#F8F9FA] transition hover:scale-[1.02] hover:bg-[#EDD1B0]/20"
-                    >
+                        href={`/auth/login?redirectTo=${encodeURIComponent(pathname)}`} // ← Pass current path
+                        className="rounded-full border border-[#EDD1B0]/70 bg-[#EDD1B0]/10 px-6 py-2 text-[#F8F9FA] transition hover:scale-[1.02] hover:bg-[#EDD1B0]/20">
                         Log In
                     </Link>
                     <Link

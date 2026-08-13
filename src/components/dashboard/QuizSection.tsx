@@ -5,6 +5,7 @@ import type { Quiz } from "@/src/types/quiz";
 import { QuizCard } from "./QuizCard";
 import { CreateQuizCard } from "./CreateQuizCard";
 import { Search, Filter } from "lucide-react";
+import { useUser } from "@/src/hooks/useUser";
 
 interface QuizSectionProps {
     myQuizzes: Quiz[];
@@ -12,33 +13,25 @@ interface QuizSectionProps {
 }
 
 export function QuizSection({ myQuizzes, publicQuizzes }: QuizSectionProps) {
+    const { isLoggedIn } = useUser();
     const [activeTab, setActiveTab] = useState<"my" | "public">("my");
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedTag, setSelectedTag] = useState<string>("All");
     const [isFilterOpen, setIsFilterOpen] = useState(false);
     const [customQuizzes, setCustomQuizzes] = useState<Quiz[]>([]);
 
-    //Load newly generated quizzes from localStorage on load
     useEffect(() => {
-        const saved = localStorage.getItem("gen_quiz");
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                const validQuizzes = parsed.filter((q: Quiz) => q.title && q.title.trim() !== "");
-                setCustomQuizzes(validQuizzes);
-            } catch (e) {
-                console.error("Failed to parse saved quizzes", e);
-            }
+        if (!isLoggedIn) {
+            setActiveTab("public");
         }
-    }, []);
+    }, [isLoggedIn]);
 
-    //All my quizzes (newly + original)
-    const allMyQuizzes = [...customQuizzes, ...myQuizzes];
-
+    // If logged out: myQuizzes is empty!
+    const allMyQuizzes = isLoggedIn ? [...customQuizzes, ...myQuizzes] : [];
     const allPublicQuizzes = [
-        ...customQuizzes.filter((q: any) => q.isPublic),
+        ...(isLoggedIn ? customQuizzes.filter((q: any) => q.isPublic) : []),
         ...publicQuizzes,
-    ]
+    ];
 
     //Base quiz list without any filters or search bars
     const baseQuizzes = activeTab == "my" ? allMyQuizzes : allPublicQuizzes;
@@ -58,7 +51,6 @@ export function QuizSection({ myQuizzes, publicQuizzes }: QuizSectionProps) {
     const handleDeleteQuiz = (id: string) => {
         const updated = customQuizzes.filter((q) => q.id !== id);
         setCustomQuizzes(updated);
-        localStorage.setItem("gen_quiz", JSON.stringify(updated));
     };
 
     return (

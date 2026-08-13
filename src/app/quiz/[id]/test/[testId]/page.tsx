@@ -3,7 +3,6 @@
 import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { Header } from "@/src/components/dashboard/Header";
-import { dummyQuestions } from "@/src/data/dummyQuiz";
 import { SingleChoiceQuestion } from "@/src/components/quiz/assessment/SingleChoiceQuestion";
 import { MultipleChoiceQuestion } from "@/src/components/quiz/assessment/MultipleChoiceQuestion";
 import { FillBlankQuestion } from "@/src/components/quiz/assessment/FillBlankQuestion";
@@ -151,8 +150,6 @@ export default function TestPage({ params }: TestPageProps) {
                         };
                     })
                 );
-            } else {
-                setQuestions(dummyQuestions);
             }
             setLoading(false);
         };
@@ -176,7 +173,7 @@ export default function TestPage({ params }: TestPageProps) {
         return () => clearInterval(interval);
     }, [timerSeconds !== null])
 
-    const activeQuestions = questions.length > 0 ? questions : dummyQuestions;
+    const activeQuestions = questions.length > 0 ? questions : [];
     const currentQuestion = activeQuestions[currentIndex];
     const isLastQuestion = currentIndex === activeQuestions.length - 1;
 

@@ -13,6 +13,7 @@ import { TestSettingsForm } from "@/src/components/quiz/TestSettingsForm";
 import { DeleteConfirmModal } from "@/src/components/quiz/DeleteConfirmModal";
 import { AttemptHistoryModal } from "@/src/components/quiz/AttemptHistoryModal";
 import { CourseFilePreviewModal } from "@/src/components/quiz/CourseFilePreviewModal";
+import { ShareQuizButton } from "@/src/components/quiz/ShareQuizButton";
 import type { CourseFileItem, ExistingTest, QuizSettings } from "@/src/types/course";
 import { useUser } from "@/src/hooks/useUser";
 import { createClient } from "@/src/lib/supabase/client";
@@ -48,6 +49,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
     const [isSummarising, setIsSummarising] = useState<boolean>(false);
     const [showSummary, setShowSummary] = useState<boolean>(false);
     const [showSubtopics, setShowSubtopics] = useState<boolean>(false);
+    const [isPublic, setIsPublic] = useState<boolean>(false);
 
 
 
@@ -69,6 +71,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
 
             if (course) {
                 setDisplayTitle(course.title);
+                setIsPublic(course.is_public ?? false);
                 setCourseOwnerId(course.user_id);
                 fetchOrGenerateSummary(course);
             }
@@ -126,21 +129,6 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
     //Sync file updates
     const updateCourseFiles = (updatedFiles: CourseFileItem[]) => {
         setCourseFiles(updatedFiles);
-        const saved = localStorage.getItem("gen_quiz");
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                const updated = parsed.map((q: any) => {
-                    if (q.id === courseId || q.title.toLowerCase().replace(/\s+/g, "-") === courseId) {
-                        return { ...q, files: updatedFiles };
-                    }
-                    return q;
-                });
-                localStorage.setItem("gen_quiz", JSON.stringify(updated));
-            } catch (e) {
-                console.error("Failed to save quiz updates", e);
-            }
-        }
     };
 
     //Event for adding files
@@ -373,10 +361,11 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                         ) : (
                             <div>
                                 <div className="mb-8">
-                                    {/* Course Title */}
-                                    <h1 className="text-3xl font-bold text-[#F8F9FA]">
-                                        {courseTitle}
-                                    </h1>
+                                    {/* Course Title and Share Button*/}
+                                    <div className="flex items-center gap-4 mb-4">
+                                        <h1 className="text-3xl font-bold text-[#F8F9FA]">{courseTitle}</h1>
+                                        <ShareQuizButton courseId={courseId} isPublic={isPublic} />
+                                    </div>
                                     {/* Quick Test & Custom Test */}
                                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-6">
                                         <QuickTestCard onClick={handleQuickTest} />

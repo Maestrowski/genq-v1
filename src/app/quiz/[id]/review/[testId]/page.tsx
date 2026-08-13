@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, use } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import { Header } from "@/src/components/dashboard/Header";
-import { dummyQuestions } from "@/src/data/dummyQuiz";
 import { ReviewOverview } from "@/src/components/quiz/review/ReviewOverview";
 import { AIEvalReview } from "@/src/components/quiz/review/AIEvalReview";
 import { QuestionReviewDetail } from "@/src/components/quiz/review/QuestionReviewDetail";
@@ -87,7 +86,7 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                             explanation: q.explanation || "Based on uploaded course material.",
                         };
                     })
-                    : dummyQuestions;
+                    : [];
             setQuestions(activeQuestions);
             //Fetch submitted test results
             const { data: result } = await supabase
@@ -190,7 +189,7 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
     }, [courseId, testId]);
 
     const courseTitle = displayTitle;
-    const activeQuestionsList = questions.length > 0 ? questions : dummyQuestions;
+    const activeQuestionsList = questions.length > 0 ? questions : [];
     const currentQ = activeQuestionsList.find((q) => q.id == selectedQId) || activeQuestionsList[0];
 
     if (loading) {
@@ -259,8 +258,23 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                 {viewMode === "ai_explain" && (
                     <AIEvalReview
                         question={currentQ}
+                        courseId={courseId}
+                        testId={testId}
                         onBackToQuestion={() => setViewMode("question")}
-                        onBackToOverview={() => setViewMode("summary")} />
+                        onBackToOverview={() => setViewMode("summary")}
+                        onRegradeSuccess={(qId, pointsAwarded) => {
+                            // Move question from incorrect list to correct list
+                            setIncorrectQIds((prev) => prev.filter((id) => id !== qId));
+                            setCorrectQIds((prev) => (prev.includes(qId) ? prev : [...prev, qId]));
+                            // Update local score & proficiency
+                            setEarnedPoints((prev) => {
+                                const newEarned = prev + pointsAwarded;
+                                if (maxPoints > 0) {
+                                    setNowProficiency(Math.min(100, Math.round((newEarned / maxPoints) * 100)));
+                                }
+                                return newEarned;
+                            });
+                        }} />
                 )}
             </div>
         </main>

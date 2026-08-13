@@ -8,11 +8,13 @@ export interface Choice {
 
 export interface Question {
     id: number;
+    dbId?: string;
     type: QuestionType;
     questionText: string;
     choices?: Choice[];
     correctAnswers?: string | string[];
     rankingItems?: string[];
+    explanation?: string;
 }
 
 export interface QuizSummary {

@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { EyeIcon, EyeSlashIcon, ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { createClient } from "@/src/lib/supabase/client";
+
 
 export function LoginForm() {
     //Form for the sign in
     const router = useRouter();
     const supabase = createClient();
+    const searchParams = useSearchParams();
+    const redirectTo = searchParams.get("redirectTo") || "/";
     const [formData, setFormData] = useState({
         email: "",
         password: ""
@@ -37,7 +40,7 @@ export function LoginForm() {
         }
         const username =
             data.user?.user_metadata?.username
-        router.push(`/?loggedIn=true&user=${encodeURIComponent(username)}`);
+        router.push(redirectTo);
     };
 
     //Forgot password logic
