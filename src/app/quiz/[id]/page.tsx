@@ -32,6 +32,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
     const courseId = resolvedParams.id;
 
     const [isGenerating, setIsGenerating] = useState(false);
+    const [isLoadingQuiz, setIsLoadingQuiz] = useState(false);
     const [courseFiles, setCourseFiles] = useState<CourseFileItem[]>([]);
     const [existingTests, setExistingTests] = useState<ExistingTest[]>([]);
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
@@ -41,8 +42,14 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
     const [courseOwnerId, setCourseOwnerId] = useState<string | null>(null);
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const [selectedHistoryTestId, setSelectedHistoryTestId] = useState<string | null>(null);
-
     const [previewFile, setPreviewFile] = useState<CourseFileItem | null>(null);
+    const [courseSummary, setCourseSummary] = useState<string | null>(null);
+    const [taxonomy, setTaxonomy] = useState<{ topic: string; subtopics: string[] }[]>([]);
+    const [isSummarising, setIsSummarising] = useState<boolean>(false);
+    const [showSummary, setShowSummary] = useState<boolean>(false);
+    const [showSubtopics, setShowSubtopics] = useState<boolean>(false);
+
+
 
     //Load quiz data from local storage
     useEffect(() => {
@@ -63,6 +70,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
             if (course) {
                 setDisplayTitle(course.title);
                 setCourseOwnerId(course.user_id);
+                fetchOrGenerateSummary(course);
             }
             //Fetch Course Files
             const { data: files } = await supabase
@@ -175,7 +183,19 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                 });
             })
         );
-
+        fetch("/api/ai/summarise-course", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ courseId }),
+        })
+            .then((res) => res.json())
+            .then((data) => {
+                if (data.summary) {
+                    setCourseSummary(data.summary);
+                    setTaxonomy(data.taxonomy || []);
+                }
+            })
+            .catch(console.error);
         updateCourseFiles([...courseFiles, ...newItems]);
     };
 
@@ -200,26 +220,52 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
 
     //Event handler for custom test form submission.
     const handleFormSubmit = async (settings: QuizSettings) => {
+        setIsGenerating(false);
+        setIsLoadingQuiz(true);
         const testTitle = `Test ${existingTests.length + 1}`;
 
         //Insert new Quiz into quizzes table
-        const { data: newQuiz, error } = await supabase
-            .from("quizzes")
-            .insert({
-                course_id: courseId,
-                title: testTitle,
-                is_completed: false,
-                settings: settings,
+        try {
+            const { data: newQuiz, error } = await supabase
+                .from("quizzes")
+                .insert({
+                    course_id: courseId,
+                    title: testTitle,
+                    is_completed: false,
+                    settings: settings,
+                })
+                .select()
+                .single();
+            if (error || !newQuiz) {
+                console.error("Error creating quiz:", error);
+                alert("Failed to generate test.");
+                setIsLoadingQuiz(false);
+                return;
+            }
+            //Call AI RAG Quiz Generator to create questions
+            const aiRes = await fetch("/api/ai/generate-test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    courseId,
+                    testId: newQuiz.id,
+                    settings,
+                })
             })
-            .select()
-            .single();
-        if (error) {
-            console.error("Error creating quiz:", error);
-            alert("Failed to generate test.");
-            return;
+            const aiData = await aiRes.json();
+
+            if (aiData.error) {
+                console.error("AI Quiz generation error:", aiData.error);
+
+            }
+            setIsGenerating(false);
+            router.push(`/quiz/${courseId}/test/${newQuiz.id}`);
+        } catch (err: any) {
+            console.error("Error generating test:", err);
+            alert("Failed to generate test. Please try again.");
+            setIsLoadingQuiz(false);
+            setIsGenerating(false);
         }
-        setIsGenerating(false);
-        router.push(`/quiz/${courseId}/test/${newQuiz.id}`);
     };
 
     //Event handler for quick test generation
@@ -231,6 +277,52 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
             reviewMode: "Review after each question",
         };
         handleFormSubmit(defaultSettings);
+    }
+
+    const fetchOrGenerateSummary = async (course: any) => {
+        if (course?.summary) {
+            setCourseSummary(course.summary);
+            setTaxonomy(course.taxonomy || []);
+        } else {
+            setIsSummarising(true);
+            try {
+                const res = await fetch("/api/ai/summarise-course", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ courseId: course.id }),
+                });
+                const data = await res.json();
+                if (data.summary) {
+                    setCourseSummary(data.summary);
+                    setTaxonomy(data.taxonomy || []);
+                }
+            } catch (err) {
+                console.error("Error generating summary:", err);
+            } finally {
+                setIsSummarising(false);
+            }
+        }
+    };
+
+    if (isLoadingQuiz) {
+        return (
+            <main className="min-h-screen bg-[#121212] flex flex-col items-center justify-center">
+                <div className="relative w-24 h-24 mb-6">
+                    <div
+                        className="absolute inset-0 rounded-full animate-spin"
+                        style={{
+                            background: "conic-gradient(from 0deg, transparent 0%, #EDD1B0 40%, #EDD1B0 60%, transparent 100%)",
+                            mask: "radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px))",
+                            WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px))",
+                            animationDuration: "1.2s",
+                        }}
+                    />
+                </div>
+                <p className="text-[#EDD1B0] text-lg font-semibold tracking-wide">
+                    Loading Quiz...
+                </p>
+            </main>
+        );
     }
 
     return (
@@ -281,16 +373,64 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                         ) : (
                             <div>
                                 <div className="mb-8">
+                                    {/* Course Title */}
                                     <h1 className="text-3xl font-bold text-[#F8F9FA]">
                                         {courseTitle}
                                     </h1>
-                                    <p className="mt-2 text-sm text-neutral-400">
-                                        Here is the summary for the course above
-                                    </p>
-                                </div>
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                                    <QuickTestCard onClick={handleQuickTest} />
-                                    <GenerateTestCard onClick={() => setIsGenerating(true)} />
+                                    {/* Quick Test & Custom Test */}
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-6">
+                                        <QuickTestCard onClick={handleQuickTest} />
+                                        <GenerateTestCard onClick={() => setIsGenerating(true)} />
+                                    </div>
+                                    {/* Course Summary Dropdown */}
+                                    <div className="mb-4 rounded-xl border border-[#2A2A2A] bg-[#181818]">
+                                        <button
+                                            onClick={() => setShowSummary(!showSummary)}
+                                            className="w-full flex items-center justify-between p-4 text-left font-semibold text-[#EDD1B0]">
+                                            <span>Course AI Summary & Topics</span>
+                                            <span className="text-xs text-neutral-400">{showSummary ? "Hide" : "Read Summary"}</span>
+                                        </button>
+                                        {showSummary && (
+                                            <div className="p-4 pt-0 text-sm text-neutral-300 border-t border-[#2A2A2A]">
+                                                <p className="mt-4 whitespace-pre-line leading-relaxed">
+                                                    {courseSummary}
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
+                                    {/* Subtopic Coverage Dropdown */}
+                                    <div className="mb-8 rounded-xl border border-[#2A2A2A] bg=[#181818]">
+                                        <button
+                                            onClick={() => setShowSubtopics(!showSubtopics)}
+                                            className="w-full flex items-center justify-between p-4 text-left font-semibold text-[#EDD1B0]">
+                                            <span> Topic Coverage
+                                                ({taxonomy.reduce((acc, t) => acc + t.subtopics.length, 0)} Subtopics)
+                                            </span>
+                                            <span className="text-xs text-neutral-400">
+                                                {showSubtopics ? "Hide" : "View Topics"}
+                                            </span>
+                                        </button>
+                                        {showSubtopics && (
+                                            <div className="p-4 pt-0 border-t border-[#2A2A2A] space-y-3">
+                                                {taxonomy.map((item, idx) => (
+                                                    <div key={idx} className="mt-3">
+                                                        <span className="text-xs font-semibold text-[#EDD1B0]">
+                                                            {item.topic}
+                                                        </span>
+                                                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                                            {item.subtopics.map((sub, sIdx) => (
+                                                                <span
+                                                                    key={sIdx}
+                                                                    className="px-2.5 py-1 text-xs rounded-full bg-[#2A2A2A] text-neutral-300 border border-[#3A3A3A]">
+                                                                    {sub}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                                 <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                     {existingTests.map((test) => (

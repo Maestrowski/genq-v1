@@ -100,7 +100,10 @@ export default function CreateQuizPage() {
                 //upload to Storage bucket
                 const { error: uploadError } = await supabase.storage
                     .from("course-files")
-                    .upload(filePath, fileObj.file, { upsert: true });
+                    .upload(filePath, fileObj.file, {
+                        upsert: true,
+                        contentType: fileObj.file.type || "application/pdf",
+                    });
                 if (uploadError) console.error("Storage upload error:", uploadError);
 
                 //Record file metadata in database
@@ -112,6 +115,11 @@ export default function CreateQuizPage() {
                 });
             }
             setIsSubmitting(false);
+            fetch("/api/ai/summarise-course", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ courseId: courseData.id }),
+            }).catch(console.error);
             router.push(`/quiz/${courseData.id}`);
         } catch (error: any) {
             console.error("Error uploading files:", error);

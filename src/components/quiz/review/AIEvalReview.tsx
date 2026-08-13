@@ -27,24 +27,11 @@ export function AIEvalReview({ question, onBackToQuestion, onBackToOverview }: A
             <div className="rounded-xl border border-neutral-800 bg-[#121212] p-5 leading-relaxed text-sm text-neutral-300 space-y-5">
                 <div>
                     <h4 className="font-semibold text-[#EDD1B0] mb-1.5">
-                        Why your answer was incorrect:
+                        Answer Feedback and Explanation
                     </h4>
                     <p className="text-neutral-300">
-                        You selected{" "}
-                        <span className="text-red-400 font-semibold"> HTML </span> {" "}
-                        and <span className="text-red-400 font-semibold"> SQL </span>. {" "}
-                        While HTML is correct, SQL is a database query language, not a web development language.
+                        {question.explanation || "According to the uploaded course materials, this topic is covered in your course notes."}
                     </p>
-                </div>
-                <div>
-                    <h4 className="font-semibold text-[#EDD1B0] mb-1.5">
-                        Correct breakdown:
-                    </h4>
-                    <ul className="space-y-2">
-                        <li><strong>1. HTML</strong> - Correct, it is a markup language used for creating web pages.</li>
-                        <li><strong>2. CSS</strong> - Correct, it is a stylesheet language used for styling web pages.</li>
-                        <li><strong>3. JavaScript</strong> - Correct, it is a scripting language used for web development.</li>
-                    </ul>
                 </div>
             </div>
             <div className="flex items-center justify-between pt-4">

@@ -13,6 +13,7 @@ interface RankingQuestionProps {
 
 export function RankingQuestion({ question, rankedItems, onReorder, isRevealed }: RankingQuestionProps) {
     const correctOrder = question.rankingItems || [];
+    const activeItems = rankedItems || question.rankingItems || [];
 
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -40,7 +41,7 @@ export function RankingQuestion({ question, rankedItems, onReorder, isRevealed }
 
     return (
         <div className="mt-6 flex flex-col gap-3 max-w-xl mx-auto">
-            {rankedItems.map((item, index) => {
+            {activeItems.map((item, index) => {
                 const isCorrectPosition = item === correctOrder[index];
                 let itemStyle = "border-[#EDD1B0]/40 bg-[#1A1A1A] text-[#F8F9FA]";
                 if (isRevealed) {
@@ -76,8 +77,8 @@ export function RankingQuestion({ question, rankedItems, onReorder, isRevealed }
                             setDragOverIndex(null);
                         }}
                         className={`flex items-center justify-between rounded-xl border p-4 transition-all duration-150 ${!isRevealed
-                                ? "cursor-grab active:cursor-grabiing"
-                                : ""} 
+                            ? "cursor-grab active:cursor-grabiing"
+                            : ""} 
                             ${itemStyle}`}>
                         <div className="flex items-center gap-3">
                             {!isRevealed && (

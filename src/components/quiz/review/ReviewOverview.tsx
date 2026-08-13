@@ -5,33 +5,53 @@ import { ChevronRight } from "lucide-react";
 interface ReviewOverviewProps {
     correctQIds: number[];
     incorrectQIds: number[];
+    totalQuestions: number;
+    basePoints: number;
+    bonusPoints: number;
+    earnedPoints: number;
+    maxPoints: number;
+    overallScore: number;
+    prevProficiency: number;
+    nowProficiency: number;
     onSelectQuestion: (qId: number) => void;
 }
 
-export function ReviewOverview({ correctQIds, incorrectQIds, onSelectQuestion }: ReviewOverviewProps) {
+export function ReviewOverview({ correctQIds, incorrectQIds, totalQuestions, basePoints, bonusPoints, earnedPoints, maxPoints, overallScore, prevProficiency, nowProficiency, onSelectQuestion }: ReviewOverviewProps) {
     return (
         <div className="rounded-2xl border border-[#EDD1B0]/30 bg-[#161616] p-6 sm:p-8 shadow-2xl space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-left">
                 <div className="space-y-2">
                     <p className="text-xl font-bold text-[#EDD1B0]">
-                        3/5 correct answers
-                    </p>
-                    <p className="text-sm text-neutral-400">
-                        Time taken: <span className="font-semibold text-white">0 hrs 14 min 23 sec</span>
+                        {correctQIds.length}/{totalQuestions} correct answers
                     </p>
                     <p className="text-sm text-neutral-300">
-                        Overall score: <span className="font-semibold text-emerald-400">60%</span>
+                        Overall score: <span className="font-semibold text-emerald-400">{overallScore}%</span>
                     </p>
+                </div>
+                {/* Points Breakdown */}
+                <div className="mt-4 pt-3 border-t border-neutral-800 space-y-1.5 text-xs text-neutral-400">
+                    <div className="flex justify-between">
+                        <span>Answer Points:</span>
+                        <span className="text-neutral-300">+{basePoints} pts</span>
+                    </div>
+                    <div className="flex justify-between">
+                        <span>Speed & Streak Bonuses:</span>
+                        <span className="text-emerald-400 font-medium">+{bonusPoints} pts</span>
+                    </div>
+                    <div className="flex justify-between font-semibold text-sm text-[#EDD1B0] pt-1 border-t border-neutral-800/60">
+                        <span>Total Score:</span>
+                        <span>{earnedPoints} / {maxPoints}</span>
+                    </div>
                 </div>
                 <div className="rounded-xl border border-[#EDD1B0]/20 bg-[#121212] p-4 text-left">
                     <p className="text-xs uppercase font-bold text-[#EDD1B0] tracking-wider mb-1">
                         Confidence Score
                     </p>
                     <p className="text-sm text-neutral-400">
-                        Before: <span className="line-through text-neutral-500">35%</span>
+                        Before: <span className="line-through text-neutral-500">{prevProficiency}%</span>
                     </p>
                     <p className="text-sm text-neutral-400">
-                        Now: <span className="font-semibold text-emerald-400 mt-1">60%</span>
+                        Now: <span className="font-semibold text-emerald-400 mt-1">{nowProficiency}%</span>
                     </p>
                 </div>
             </div>
