@@ -21,7 +21,6 @@ export default function Dashboard() {
         return {
             id: course.id,
             title: course.title,
-            tag: course.tag || "",
             tags: parsedTags,
             confidenceScore: course.confidenceScore ?? null,
             lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
@@ -35,7 +34,6 @@ export default function Dashboard() {
         return {
             id: course.id,
             title: course.title,
-            tag: course.tag || "",
             tags: parsedTags,
             confidenceScore: course.confidenceScore ?? null,
             lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
