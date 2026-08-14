@@ -3,6 +3,7 @@ export interface CourseFileItem {
     name: string;
     size?: string;
     url?: string;
+    content?: string;
 }
 
 export interface ExistingTest {
