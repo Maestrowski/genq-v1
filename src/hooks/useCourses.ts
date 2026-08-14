@@ -6,7 +6,10 @@ import { createClient } from "@/src/lib/supabase/client";
 export interface SupabaseCourse {
     id: string;
     user_id: string;
+    creator_name?: string | null;
     title: string;
+    tag?: string | null;
+    tags?: string[];
     is_public: boolean;
     created_at: string;
     confidenceScore?: number | null;
