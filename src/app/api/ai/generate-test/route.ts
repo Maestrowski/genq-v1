@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
             STRICT REQUIREMENTS:
             - Use ONLY facts explicitly stated in the course text. Do NOT use outside knowledge beyond the course text.
             - For "single" type: choices should have 4 options, correctAnswer is 1 matching string.
+            - For "single" type: choices should have 4 options. Ensure the position of the correct answer is uniformly randomised across A,B,C and D.
             - For "true_false" type: choices should be ["True", "False"], correctAnswer is "True" or "False".
             - For "blank" type: questionText contains "___", choices is null, correctAnswer is the word/phrase.
             - For "multiple" type: choices has 4 options, correctAnswer is array of correct option strings.
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest) {
                     "choices": ["Option A", "Option B", "Option C", "Option D"],
                     "correctAnswer": "Option A",
                     "rankingItems": null,
+                    "subtopic": "Light-dependent reactions",
                     "explanation": "According to the notes..."
                 }}
             ]`
@@ -96,15 +98,21 @@ export async function POST(req: NextRequest) {
                 { status: 500 }
             );
         }
-        const rowsToInsert = generatedQuestions.map((q) => ({
-            quiz_id: testId,
-            type: q.type || "single",
-            question_text: q.questionText,
-            choices: q.choices || null,
-            correct_answer: typeof q.correctAnswer === "object" ? JSON.stringify(q.correctAnswer) : String(q.correctAnswer),
-            ranking_items: q.rankingItems || null,
-            explanation: q.explanation || "Based on uploaded course material.",
-        }));
+        const rowsToInsert = generatedQuestions.map((q) => {
+            let processedChoices = q.choices;
+            if (Array.isArray(processedChoices) && (q.type === "single" || q.type === "multiple")) {
+                processedChoices = [...processedChoices].sort(() => Math.random() - 0.5);
+            }
+            return {
+                quiz_id: testId,
+                type: q.type || "single",
+                question_text: q.questionText,
+                choices: processedChoices || null,
+                correct_answer: typeof q.correctAnswer === "object" ? JSON.stringify(q.correctAnswer) : String(q.correctAnswer),
+                ranking_items: q.rankingItems || null,
+                explanation: q.explanation || "Based on uploaded course material.",
+            };
+        });
         const { error: insertError } = await supabase
             .from("questions")
             .insert(rowsToInsert);

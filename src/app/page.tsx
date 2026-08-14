@@ -14,23 +14,34 @@ export default function Dashboard() {
     const { isLoggedIn, userName } = useUser();
     const { myCourses, publicCourses, loading } = useCourses();
 
-    const myQuizzes: Quiz[] = (myCourses || []).map((course) => ({
-        id: course.id,
-        title: course.title,
-        tag: "My Course",
-        confidenceScore: course.confidenceScore ?? null,
-        lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
-        uploadedBy: userName,
-    }));
-
-    const postedPublicQuizzes: Quiz[] = (publicCourses || []).map((course) => ({
-        id: course.id,
-        title: course.title,
-        tag: "Public Course",
-        confidenceScore: null,
-        lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
-        uploadedBy: course.user_id,
-    }));
+    const myQuizzes: Quiz[] = (myCourses || []).map((course) => {
+        const parsedTags = course.tag
+            ? course.tag.split(",").map((t) => t.trim()).filter(Boolean)
+            : [];
+        return {
+            id: course.id,
+            title: course.title,
+            tag: course.tag || "",
+            tags: parsedTags,
+            confidenceScore: course.confidenceScore ?? null,
+            lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
+            uploadedBy: userName,
+        };
+    });
+    const postedPublicQuizzes: Quiz[] = (publicCourses || []).map((course) => {
+        const parsedTags = course.tag
+            ? course.tag.split(",").map((t) => t.trim()).filter(Boolean)
+            : [];
+        return {
+            id: course.id,
+            title: course.title,
+            tag: course.tag || "",
+            tags: parsedTags,
+            confidenceScore: course.confidenceScore ?? null,
+            lastUpdated: new Date(course.created_at).toLocaleDateString("en-GB"),
+            uploadedBy: course.creator_name || "Community",
+        };
+    });
 
     return (
         <main className="min-h-screen bg-[#121212] px-4">

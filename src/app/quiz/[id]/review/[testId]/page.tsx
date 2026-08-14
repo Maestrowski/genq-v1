@@ -1,49 +1,41 @@
 "use client";
-
 import { useRouter } from "next/navigation";
 import { useState, useEffect, use } from "react";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { Header } from "@/src/components/dashboard/Header";
 import { ReviewOverview } from "@/src/components/quiz/review/ReviewOverview";
 import { AIEvalReview } from "@/src/components/quiz/review/AIEvalReview";
 import { QuestionReviewDetail } from "@/src/components/quiz/review/QuestionReviewDetail";
 import { useUser } from "@/src/hooks/useUser";
 import { createClient } from "@/src/lib/supabase/client";
-
+import type { Question } from "@/src/types/assessment";
 interface ReviewPageProps {
     params: Promise<{
         id: string;
         testId: string;
     }>;
 }
-
 export default function AssessmentReviewPage({ params }: ReviewPageProps) {
     const router = useRouter();
     const supabase = createClient();
     const resolvedParams = use(params);
-
     const courseId = resolvedParams.id;
     const testId = resolvedParams.testId;
-
-    //Check if user is logged in
     const { isLoggedIn, userName } = useUser();
-
-    const [displayTitle, setDisplayTitle] = useState<string | null>(null);
-    const [questions, setQuestions] = useState<any[]>([]);
-    const [userAnswers, setUserAnswers] = useState<Record<number, any>>({});
+    const [displayTitle, setDisplayTitle] = useState<string>("Course");
+    const [questions, setQuestions] = useState<Question[]>([]);
+    const [userAnswers, setUserAnswers] = useState<Record<number, unknown>>({});
     const [correctQIds, setCorrectQIds] = useState<number[]>([]);
     const [incorrectQIds, setIncorrectQIds] = useState<number[]>([]);
     const [loading, setLoading] = useState(true);
     const [viewMode, setViewMode] = useState<"summary" | "question" | "ai_explain">("summary");
-    const [selectedQId, setSelectedQId] = useState<number>(2);
-
+    const [selectedQId, setSelectedQId] = useState<number>(1);
     const [earnedPoints, setEarnedPoints] = useState<number>(0);
     const [maxPoints, setMaxPoints] = useState<number>(0);
     const [basePoints, setBasePoints] = useState<number>(0);
     const [bonusPoints, setBonusPoints] = useState<number>(0);
     const [prevProficiency, setPrevProficiency] = useState<number>(0);
     const [nowProficiency, setNowProficiency] = useState<number>(0);
-
     useEffect(() => {
         const fetchReviewData = async () => {
             setLoading(true);
@@ -53,53 +45,57 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                 .select("title")
                 .eq("id", courseId)
                 .single();
-            if (course) {
+            if (course?.title) {
                 setDisplayTitle(course.title);
             }
-            //Fetch questions from the database
+            // Fetch questions from the database
             const { data: dbQuestions } = await supabase
                 .from("questions")
                 .select("*")
                 .eq("quiz_id", testId)
                 .order("created_at", { ascending: true });
+            const formattedQuestions: Question[] = (dbQuestions || []).map((q, idx) => {
+                const rawChoices = typeof q.choices === "string" ? JSON.parse(q.choices) : q.choices;
+                const formattedChoices = Array.isArray(rawChoices)
+                    ? rawChoices.map((opt, cIdx) =>
+                        typeof opt === "string"
+                            ? { id: opt, label: String.fromCharCode(65 + cIdx), text: opt }
+                            : opt
+                    )
+                    : undefined;
+                return {
+                    id: idx + 1,
+                    dbId: q.id,
+                    type: q.type,
+                    questionText: q.question_text,
+                    choices: formattedChoices,
+                    correctAnswers: q.correct_answer,
+                    rankingItems: typeof q.ranking_items === "string" ? JSON.parse(q.ranking_items) : q.ranking_items,
+                    explanation: q.explanation || "Based on uploaded course material.",
+                };
+            });
+            setQuestions(formattedQuestions);
 
-            const activeQuestions =
-                dbQuestions && dbQuestions.length > 0
-                    ? dbQuestions.map((q, idx) => {
-                        const rawChoices = typeof q.choices === "string" ? JSON.parse(q.choices) : q.choices;
-                        const formattedChoices = Array.isArray(rawChoices)
-                            ? rawChoices.map((opt: any, cIdx: number) =>
-                                typeof opt === "string"
-                                    ? { id: opt, label: String.fromCharCode(65 + cIdx), text: opt }
-                                    : opt
-                            )
-                            : null;
-                        return {
-                            id: idx + 1,
-                            dbId: q.id,
-                            type: q.type,
-                            questionText: q.question_text,
-                            choices: formattedChoices,
-                            correctAnswer: q.correct_answer,
-                            correctAnswers: q.correct_answer,
-                            rankingItems: typeof q.ranking_items === "string" ? JSON.parse(q.ranking_items) : q.ranking_items,
-                            explanation: q.explanation || "Based on uploaded course material.",
-                        };
-                    })
-                    : [];
-            setQuestions(activeQuestions);
-            //Fetch submitted test results
-            const { data: result } = await supabase
+            // Fetch submitted test results
+            const { data: dbResult } = await supabase
                 .from("user_quiz_results")
-                .select("score, total_questions, proficiency_score,user_answers,created_at")
+                .select("score, total_questions, proficiency_score, user_answers, created_at")
                 .eq("quiz_id", testId)
                 .order("created_at", { ascending: false })
                 .limit(1)
-                .single();
+                .maybeSingle();
 
-            const quizResult: any = result;
+            let result = dbResult;
+            if (!result && typeof window !== "undefined") {
+                try {
+                    const cached = sessionStorage.getItem(`quiz_review_${testId}`);
+                    if (cached) {
+                        result = JSON.parse(cached);
+                    }
+                } catch (e) { }
+            }
 
-            //Fetch previous attempt for confidence score comparison
+            // Fetch previous attempt for confidence score comparison
             const { data: prevResult } = await supabase
                 .from("user_quiz_results")
                 .select("proficiency_score")
@@ -107,51 +103,59 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                 .order("created_at", { ascending: false })
                 .limit(1)
                 .single();
-
             if (prevResult?.proficiency_score != null) {
                 setPrevProficiency(prevResult.proficiency_score);
             }
-
-            if (quizResult?.proficiency_score != null) {
-                setNowProficiency(quizResult.proficiency_score);
-            } else {
-                setNowProficiency(0);
-            }
-
-            const savedAnswers = result?.user_answers || {};
+            const savedAnswers: Record<number, unknown> = result?.user_answers || {};
             setUserAnswers(savedAnswers);
             const correctList: number[] = [];
             const incorrectList: number[] = [];
             let calculatedBasePts = 0;
-
-            activeQuestions.forEach((q: any) => {
+            formattedQuestions.forEach((q) => {
                 const ans = savedAnswers[q.id];
-                const targetAns = q.correctAnswer || q.correctAnswers;
+                const targetAns = q.correctAnswers;
+                console.log(`[GRADING DEBUG] Q${q.id} type=${q.type} | ans=`, ans, `| targetAns=`, targetAns, `| choices=`, q.choices?.length);
                 let isCorrect = false;
                 if (q.type === "single" || q.type === "true_false") {
-                    isCorrect = Array.isArray(targetAns)
-                        ? targetAns.includes(ans)
-                        : ans == targetAns;
+                    const userStr = String(ans || "").trim().toLowerCase();
+                    const targetStr = String(targetAns || "").trim().toLowerCase();
+                    isCorrect = userStr === targetStr;
+                    // Match label ("A", "Option A") to choice text
+                    if (!isCorrect && q.choices && q.choices.length > 0) {
+                        const matchedChoice = q.choices.find((c) =>
+                            c.id?.trim().toLowerCase() === userStr ||
+                            c.text?.trim().toLowerCase() === userStr ||
+                            c.label?.trim().toLowerCase() === userStr
+                        );
+                        if (matchedChoice) {
+                            const label = matchedChoice.label?.trim().toLowerCase();
+                            const text = matchedChoice.text?.trim().toLowerCase();
+                            isCorrect =
+                                targetStr === label ||
+                                targetStr === text ||
+                                targetStr === `option ${label}` ||
+                                targetStr.startsWith(`${label})`);
+                        }
+                    }
                 } else if (q.type === "multiple") {
-                    let targetList = Array.isArray(targetAns)
+                    const targetList: string[] = Array.isArray(targetAns)
                         ? targetAns
                         : typeof targetAns === "string" && targetAns.startsWith("[")
                             ? JSON.parse(targetAns)
                             : [targetAns];
-                    const correctArr = (Array.isArray(targetList)
-                        ? targetList : [targetList])
-                        .map(t => String(t).trim().toLowerCase())
+                    const correctArr = targetList
+                        .map((t) => String(t).trim().toLowerCase())
                         .sort()
                         .join(",");
-                    const userArr = (Array.isArray(ans)
-                        ? ans : [ans])
-                        .map(a => String(a).trim().toLowerCase())
+                    const userList = Array.isArray(ans) ? ans : [ans];
+                    const userArr = userList
+                        .map((a) => String(a).trim().toLowerCase())
                         .sort()
                         .join(",");
-                    isCorrect = correctArr === userArr && correctArr.length > 0;
+                    isCorrect = correctArr.length > 0 && correctArr === userArr;
                 } else if (q.type === "blank") {
                     const correctStr = Array.isArray(targetAns) ? targetAns[0] : String(targetAns || "");
-                    isCorrect = (ans || "").trim().toUpperCase() === correctStr.trim().toUpperCase();
+                    isCorrect = String(ans || "").trim().toUpperCase() === String(correctStr).trim().toUpperCase();
                 } else if (q.type === "ranking") {
                     isCorrect = JSON.stringify(ans) === JSON.stringify(q.rankingItems);
                 }
@@ -169,29 +173,23 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
             });
             setCorrectQIds(correctList);
             setIncorrectQIds(incorrectList);
-
-            const computedEarned = quizResult?.score != null ? quizResult.score : calculatedBasePts;
-            const computedMax = quizResult?.total_questions != null ? quizResult.total_questions : (activeQuestions.length * 4);
-            const computedProficiency = quizResult?.proficiency_score != null
-                ? quizResult.proficiency_score
+            const computedEarned = result?.score != null ? result.score : calculatedBasePts;
+            const computedMax = result?.total_questions != null ? result.total_questions : (formattedQuestions.length * 4);
+            const computedProficiency = result?.proficiency_score != null
+                ? result.proficiency_score
                 : (computedMax > 0 ? Math.round((computedEarned / computedMax) * 100) : 100);
             setEarnedPoints(computedEarned);
             setMaxPoints(computedMax);
             setNowProficiency(computedProficiency);
             setBasePoints(calculatedBasePts);
             setBonusPoints(Math.max(0, computedEarned - calculatedBasePts));
-
             setLoading(false);
         };
         if (courseId && testId) {
             fetchReviewData();
         }
     }, [courseId, testId]);
-
-    const courseTitle = displayTitle;
-    const activeQuestionsList = questions.length > 0 ? questions : [];
-    const currentQ = activeQuestionsList.find((q) => q.id == selectedQId) || activeQuestionsList[0];
-
+    const currentQ = questions.find((q) => q.id === selectedQId) || questions[0];
     if (loading) {
         return (
             <main className="min-h-screen bg-[#121212] px-4 pb-8 flex items-center justify-center">
@@ -199,7 +197,7 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                     Loading assessment review...
                 </div>
             </main>
-        )
+        );
     }
     return (
         <main className="min-h-screen bg-[#121212] px-4 pb-8">
@@ -216,14 +214,14 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                 </div>
                 <div className="text-center my-6">
                     <h1 className="text-2xl sm:text-3xl font-bold text-[#F8F9FA]">
-                        {courseTitle} Assessment Review
+                        {displayTitle} Assessment Review
                     </h1>
                 </div>
                 {viewMode === "summary" && (
                     <ReviewOverview
                         correctQIds={correctQIds}
                         incorrectQIds={incorrectQIds}
-                        totalQuestions={activeQuestionsList.length}
+                        totalQuestions={questions.length}
                         basePoints={basePoints}
                         bonusPoints={bonusPoints}
                         earnedPoints={earnedPoints}
@@ -234,9 +232,10 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                         onSelectQuestion={(qid) => {
                             setSelectedQId(qid);
                             setViewMode("question");
-                        }} />
+                        }}
+                    />
                 )}
-                {viewMode === "question" && (
+                {viewMode === "question" && currentQ && (
                     <QuestionReviewDetail
                         question={currentQ}
                         userAnswer={userAnswers[currentQ.id]}
@@ -247,15 +246,16 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                             }
                         }}
                         onNextQuestion={() => {
-                            if (selectedQId < activeQuestionsList.length) {
+                            if (selectedQId < questions.length) {
                                 setSelectedQId((prev) => prev + 1);
                             } else {
                                 setViewMode("summary");
                             }
                         }}
-                        onBackToOverview={() => setViewMode("summary")} />
+                        onBackToOverview={() => setViewMode("summary")}
+                    />
                 )}
-                {viewMode === "ai_explain" && (
+                {viewMode === "ai_explain" && currentQ && (
                     <AIEvalReview
                         question={currentQ}
                         courseId={courseId}
@@ -274,7 +274,8 @@ export default function AssessmentReviewPage({ params }: ReviewPageProps) {
                                 }
                                 return newEarned;
                             });
-                        }} />
+                        }}
+                    />
                 )}
             </div>
         </main>

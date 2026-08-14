@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-// QUESTION_POINTS configuration matching application grading logic
+
+
 const QUESTION_POINTS: Record<string, number> = {
     ranking: 10,
     multiple: 8,
@@ -15,11 +16,9 @@ function calculateEarnedPoints(
     const base = QUESTION_POINTS[type] || 4;
     let questionPoints = base;
     let newStreak = streak + 1;
-    // Speed bonus (+1 pt for <= 30 seconds)
     if (secondsTaken > 0 && secondsTaken <= 30) {
         questionPoints += 1;
     }
-    // Streak bonus (+1 pt for 3 or more consecutive correct answers)
     if (newStreak >= 3) {
         questionPoints += 1;
     }

@@ -79,7 +79,7 @@ export function ForgotPasswordForm() {
                 </button>
             </form>
             <div className="mt-6 text-center">
-                <Link href="/login" className="text-sm text-[#EDD1B0] hover:text-[#F8F9FA]">
+                <Link href="/auth/login" className="text-sm text-[#EDD1B0] hover:text-[#F8F9FA]">
                     Back to login
                 </Link>
             </div>

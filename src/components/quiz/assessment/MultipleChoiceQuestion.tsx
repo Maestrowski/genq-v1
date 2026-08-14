@@ -4,7 +4,7 @@ import type { Question } from "@/src/types/assessment";
 
 interface MultipleChoiceQuestionProps {
     question: Question;
-    selectedAnswer: string;
+    selectedAnswer: string[];
     onToggle: (answerId: string) => void;
     isRevealed: boolean;
 }
@@ -38,12 +38,12 @@ export function MultipleChoiceQuestion({ question, selectedAnswer, onToggle, isR
                         className={`flex items-start gap-4 rounded-xl border p-5 text-left transition-all duration-200 ${borderBgClass}`}>
                         <span
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-semibold text-sm ${isSelected && !isRevealed
-                                    ? "bg-[#121212] text-[#EDD1B0]"
-                                    : isRevealed && isCorrect
-                                        ? "bg-emerald-500 text-[#121212]"
-                                        : isRevealed && isSelected && !isCorrect
-                                            ? "bg-red-500 text-white"
-                                            : "bg-[#EDD1B0]/15 text-[#EDD1B0]"
+                                ? "bg-[#121212] text-[#EDD1B0]"
+                                : isRevealed && isCorrect
+                                    ? "bg-emerald-500 text-[#121212]"
+                                    : isRevealed && isSelected && !isCorrect
+                                        ? "bg-red-500 text-white"
+                                        : "bg-[#EDD1B0]/15 text-[#EDD1B0]"
                                 }`}>
                             {choice.label}
                         </span>

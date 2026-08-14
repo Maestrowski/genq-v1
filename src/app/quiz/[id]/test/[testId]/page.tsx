@@ -11,6 +11,8 @@ import { QuizSummaryModal } from "@/src/components/quiz/assessment/QuizSummaryMo
 import type { QuizSummary } from "@/src/types/assessment";
 import { useUser } from "@/src/hooks/useUser";
 import { createClient } from "@/src/lib/supabase/client";
+import { ArrowLeftIcon } from "@heroicons/react/24/outline";
+import Link from "next/link";
 
 interface TestPageProps {
     params: Promise<{
@@ -57,13 +59,12 @@ export default function TestPage({ params }: TestPageProps) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isRevealed, setIsRevealed] = useState(false);
     const [userAnswers, setUserAnswers] = useState<Record<number, any>>({});
-    const [rankedItemsState, setRankedItemsState] = useState<Record<number, string[]>>({
-        5: ["Gigabyte (GB)", "Kilobyte (kB)", "Terabyte (TB)", "Megabyte (MB)"],
-    });
+    const [rankedItemsState, setRankedItemsState] = useState<Record<number, string[]>>({});
 
     const [questionStartTime, setQuestionStartTime] = useState<number>(Date.now());
     const [timePerQuestion, setTimePerQuestion] = useState<Record<number, number>>({});
     const [reviewMode, setReviewMode] = useState<string>("Review after each question");
+    const [revealedQIds, setRevealedQIds] = useState<number[]>([]);
 
     const [summary, setSummary] = useState<QuizSummary | null>(null);
     const [timerSeconds, setTimerSeconds] = useState<number | null>(null);
@@ -171,7 +172,7 @@ export default function TestPage({ params }: TestPageProps) {
             });
         }, 1000);
         return () => clearInterval(interval);
-    }, [timerSeconds !== null])
+    }, [timerSeconds])
 
     const activeQuestions = questions.length > 0 ? questions : [];
     const currentQuestion = activeQuestions[currentIndex];
@@ -212,33 +213,45 @@ export default function TestPage({ params }: TestPageProps) {
                 const ans = userAnswers[q.id];
                 const targetAns = q.correctAnswer || q.correctAnswers;
                 let isCorrect = false;
-                if (q.type == "single" || q.type === "true_false") {
+                if (q.type === "single" || q.type === "true_false") {
                     const userStr = String(ans || "").trim().toLowerCase();
                     const targetStr = String(targetAns || "").trim().toLowerCase();
-                    isCorrect = Array.isArray(targetAns)
-                        ? targetAns.map(t => String(t).trim().toLowerCase()).includes(userStr)
-                        : userStr == targetStr;
+                    isCorrect = userStr === targetStr;
+                    if (!isCorrect && q.choices && q.choices.length > 0) {
+                        const matchedChoice = q.choices.find((c: any) =>
+                            c.id?.trim().toLowerCase() === userStr ||
+                            c.text?.trim().toLowerCase() === userStr ||
+                            c.label?.trim().toLowerCase() === userStr
+                        );
+                        if (matchedChoice) {
+                            const label = matchedChoice.label?.trim().toLowerCase();
+                            const text = matchedChoice.text?.trim().toLowerCase();
+                            isCorrect =
+                                targetStr === label ||
+                                targetStr === text ||
+                                targetStr === `option ${label}` ||
+                                targetStr.startsWith(`${label})`);
+                        }
+                    }
                 } else if (q.type === "multiple") {
-                    let targetList = Array.isArray(targetAns)
+                    const targetList: string[] = Array.isArray(targetAns)
                         ? targetAns
                         : typeof targetAns === "string" && targetAns.startsWith("[")
                             ? JSON.parse(targetAns)
                             : [targetAns];
-                    const correctArr = (Array.isArray(targetList)
-                        ? targetList : [targetList])
-                        .map(t => String(t).trim().toLowerCase())
+                    const correctArr = targetList
+                        .map((t) => String(t).trim().toLowerCase())
                         .sort()
                         .join(",");
-                    const userArr = (Array.isArray(ans)
-                        ? ans : [ans])
-                        .map(a => String(a).trim().toLowerCase())
+                    const userList = Array.isArray(ans) ? ans : [ans];
+                    const userArr = userList
+                        .map((a) => String(a).trim().toLowerCase())
                         .sort()
                         .join(",");
-                    isCorrect = correctArr === userArr && correctArr.length > 0;
+                    isCorrect = correctArr.length > 0 && correctArr === userArr;
                 } else if (q.type === "blank") {
-                    const correctStr = Array.isArray(targetAns)
-                        ? targetAns[0] : String(targetAns || "");
-                    isCorrect = (ans || "").trim().toUpperCase() === correctStr.trim().toUpperCase();
+                    const correctStr = Array.isArray(targetAns) ? targetAns[0] : String(targetAns || "");
+                    isCorrect = String(ans || "").trim().toUpperCase() === String(correctStr).trim().toUpperCase();
                 } else if (q.type === "ranking") {
                     const currentRanks = userAnswers[q.id] || rankedItemsState[q.id] || q.shuffledRankingItems || [];
                     const correctRanks = q.rankingItems || [];
@@ -286,12 +299,39 @@ export default function TestPage({ params }: TestPageProps) {
                 { score: totalEarnedPoints, total_questions: totalMaxPossiblePoints },
                 ...pastExamResults,
             ];
+
+            //Get all the total subtopics for the course.
+            const { data: courseRecord } = await supabase
+                .from("courses")
+                .select("taxonomy")
+                .eq("id", courseId)
+                .single();
+            const courseTaxonomy: { topic: string; subtopics: string[] }[] = courseRecord?.taxonomy || [];
+            const allCourseSubtopics = courseTaxonomy.flatMap((t) => t.subtopics);
+            const totalSubtopicCount = allCourseSubtopics.length;
+            //Count unique subtopics covered in this test's questions
+            const testedSubtopics = new Set(
+                activeQuestions.map((q) => q.subtopic || q.questionText.slice(0, 20)).filter(Boolean)
+            );
+
             const sumScore = allExams.reduce((acc, curr) => acc + curr.score, 0);
             const sumMax = allExams.reduce((acc, curr) => acc + curr.total_questions, 0);
             const averagePoints = sumMax > 0 ? sumScore / sumMax : 0;
-            const topicCoverageRatio = 1.0;
+            const topicCoverageRatio = totalSubtopicCount > 0
+                ? Math.min(1.0, Math.max(0.1, testedSubtopics.size / totalSubtopicCount))
+                : 1.0;
             const finalProficiency = Math.min(100, Math.round(averagePoints * topicCoverageRatio * 100));
             await testComplete(totalEarnedPoints, totalMaxPossiblePoints, finalProficiency);
+
+            if (typeof window !== "undefined") {
+                sessionStorage.setItem(`quiz_review_${testId}`, JSON.stringify({
+                    score: totalEarnedPoints,
+                    total_questions: totalMaxPossiblePoints,
+                    proficiency_score: finalProficiency,
+                    user_answers: userAnswers,
+                }));
+            }
+
             setSummary({
                 totalQuestions: activeQuestions.length,
                 correctAnswers: correctCount,
@@ -307,6 +347,7 @@ export default function TestPage({ params }: TestPageProps) {
             const timeSpent = (Date.now() - questionStartTime) / 1000;
             setTimePerQuestion((prev) => ({ ...prev, [currentQuestion.id]: timeSpent }));
             setIsRevealed(true);
+            setRevealedQIds((prev) => (prev.includes(currentQuestion.id) ? prev : [...prev, currentQuestion.id]));
         }
     };
 
@@ -322,10 +363,18 @@ export default function TestPage({ params }: TestPageProps) {
         )
     }
 
+    const isAnswerRevealed = isRevealed || (reviewMode !== "Review in the end" && revealedQIds.includes(currentQuestion.id));
+
     return (
         <main className="min-h-screen bg-[#121212] px-4 pb-12">
             <div className="mx-auto max-w-4xl">
                 <Header userName={userName} isLoggedIn={isLoggedIn} />
+                <Link
+                    href={`/quiz/${courseId}`}
+                    className="inline-flex items-center gap-1.5 text-xs text-neutral-400 hover:text-[#EDD1B0] transition-colors">
+                    <ArrowLeftIcon className="h-4 w-4" />
+                    <span>Exit Quiz</span>
+                </Link>
                 <div className="mt-8 text-center">
                     <h1 className="text-2xl sm:text-3xl font-bold text-[#F8F9FA]">
                         {courseTitle} Quiz
@@ -335,7 +384,7 @@ export default function TestPage({ params }: TestPageProps) {
                     </p>
                 </div>
                 {timerSeconds !== null && (
-                    <p className={`mt-1 text-sm font-mono font-semibold ${timerSeconds <= 60 ? "text-red-400 animate-pulse" : "text[#EDD1B0]"
+                    <p className={`mt-1 text-sm font-mono font-semibold ${timerSeconds <= 60 ? "text-red-400 animate-pulse" : "text-[#EDD1B0]"
                         }`}>
                         {Math.floor(timerSeconds / 60)}:{String(timerSeconds % 60).padStart(2, "0")}
                     </p>
@@ -344,15 +393,15 @@ export default function TestPage({ params }: TestPageProps) {
                     <h3 className="text-sm font-semibold text-[#EDD1B0]">
                         Question {currentQuestion.id}
                     </h3>
-                    <p className="mt-3 text-base sm:text-lg font-medium-text-[#F8F9FA] leading-relaxed">
+                    <p className="mt-3 text-base sm:text-lg font-medium text-[#F8F9FA] leading-relaxed">
                         {currentQuestion.questionText}
                     </p>
-                    {currentQuestion.type === "single" && (
+                    {(currentQuestion.type === "single" || currentQuestion.type === "true_false") && (
                         <SingleChoiceQuestion
                             question={currentQuestion}
                             selectedAnswer={userAnswers[currentQuestion.id] || ""}
                             onSelect={(ans) => setUserAnswers({ ...userAnswers, [currentQuestion.id]: ans })}
-                            isRevealed={isRevealed} />
+                            isRevealed={isAnswerRevealed} />
                     )}
                     {currentQuestion.type === "multiple" && (
                         <MultipleChoiceQuestion
@@ -364,7 +413,7 @@ export default function TestPage({ params }: TestPageProps) {
                                     ? current.filter((i: string) => i !== ansId) : [...current, ansId];
                                 setUserAnswers({ ...userAnswers, [currentQuestion.id]: next });
                             }}
-                            isRevealed={isRevealed} />
+                            isRevealed={isAnswerRevealed} />
                     )}
                     {currentQuestion.type === "blank" && (
                         <FillBlankQuestion
@@ -372,14 +421,7 @@ export default function TestPage({ params }: TestPageProps) {
                             userAnswer={userAnswers[currentQuestion.id] || ""}
                             onChange={(val) => setUserAnswers({ ...userAnswers, [currentQuestion.id]: val })}
                             onSubmit={handleNextClick}
-                            isRevealed={isRevealed} />
-                    )}
-                    {currentQuestion.type === "true_false" && (
-                        <SingleChoiceQuestion
-                            question={currentQuestion}
-                            selectedAnswer={userAnswers[currentQuestion.id] || ""}
-                            onSelect={(ans) => setUserAnswers({ ...userAnswers, [currentQuestion.id]: ans })}
-                            isRevealed={isRevealed} />
+                            isRevealed={isAnswerRevealed} />
                     )}
                     {currentQuestion.type === "ranking" && (
                         <RankingQuestion
@@ -389,16 +431,31 @@ export default function TestPage({ params }: TestPageProps) {
                                 setRankedItemsState({ ...rankedItemsState, [currentQuestion.id]: newRanks });
                                 setUserAnswers({ ...userAnswers, [currentQuestion.id]: newRanks });
                             }}
-                            isRevealed={isRevealed} />
+                            isRevealed={isAnswerRevealed} />
                     )}
-                    <div className="mt-10 flex justify-end">
+                    <div className="mt-10 flex items-center justify-between">
+                        {currentIndex > 0 ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCurrentIndex((prev) => prev - 1);
+                                    setIsRevealed(false);
+                                    setQuestionStartTime(Date.now());
+                                }}
+                                className="rounded-full border border-neutral-700 bg-neutral-900/80 px-6 py-2.5 text-xs font-semibold text-neutral-300 transition hover:border-[#EDD1B0] hover:text-[#EDD1B0]"
+                            >
+                                Previous Question
+                            </button>
+                        ) : (
+                            <div /> // Keeps 'Next Question' pushed to the far right on Question 1
+                        )}
                         <button
                             type="button"
                             onClick={handleNextClick}
                             className="rounded-full bg-[#EDD1B0] px-8 py-2.5 text-sm font-semibold text-[#121212] transition hover:bg-[#E4C29C] hover:scale-[1.02]">
                             {reviewMode === "Review in the end"
                                 ? (isLastQuestion ? "Finish Quiz" : "Next Question")
-                                : (!isRevealed ? "Check Answer" : isLastQuestion ? "Finish Quiz " : "Next Question")
+                                : (isAnswerRevealed ? (isLastQuestion ? "Finish Quiz" : "Next Question") : "Check Answer")
                             }
                         </button>
                     </div>
@@ -409,10 +466,12 @@ export default function TestPage({ params }: TestPageProps) {
                         onRetake={() => {
                             setSummary(null);
                             setCurrentIndex(0);
+                            setRevealedQIds([]);
                             setIsRevealed(false);
                             setUserAnswers({});
                             setQuestionStartTime(Date.now());
                         }}
+                        onViewReview={() => router.push(`/quiz/${courseId}/review/${testId}`)}
                         onBackToCourse={() => router.push(`/quiz/${courseId}`)} />
                 )}
             </div>

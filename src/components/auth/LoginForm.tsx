@@ -43,26 +43,6 @@ export function LoginForm() {
         router.push(redirectTo);
     };
 
-    //Forgot password logic
-    const handleForgotPassword = async () => {
-        if (!formData.email) {
-            setError("Please enter your email address first.");
-            return;
-        }
-        setError("");
-        setMessage("");
-        setLoading(true);
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(formData.email, {
-            redirectTo: `${window.location.origin}/auth/reset-password`,
-        });
-        setLoading(false);
-        if (resetError) {
-            setError(resetError.message);
-            return;
-        }
-        setMessage("Check your email for instructions on how to reset your password.");
-    }
-
     return (
         //Form page layout
         <div className="mx-auto w-full max-w-md p-6">
@@ -118,7 +98,7 @@ export function LoginForm() {
                             required
                             value={formData.password}
                             onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                            className="w-full rounded-xl border border-[#EDD1B0]/50 bg-[#121212]/10 p-2 text-[#F8F9FA] outline-none transition focus:border-[#EDD1B0] outline-none transition focus:border-[#EDD1B0]"
+                            className="w-full rounded-xl border border-[#EDD1B0]/50 bg-[#121212]/10 p-2 text-[#F8F9FA]"
                         />
                         {/* Eye Toggle Button */}
                         <button

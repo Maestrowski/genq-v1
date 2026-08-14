@@ -1,10 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { FakeListChatModel } from "@langchain/core/utils/testing";
-// Mock Supabase Server Client
+
 vi.mock("@/src/lib/supabase/server", () => ({
     createServerClient: () => ({
         from: (table: string) => {
+            if (table === "courses") {
+                return {
+                    select: () => ({
+                        eq: () => ({
+                            single: async () => ({
+                                data: { taxonomy: [{ topic: "Biology", subtopics: ["Photosynthesis"] }] },
+                                error: null,
+                            }),
+                        }),
+                    }),
+                };
+            }
             if (table === "course_files") {
                 return {
                     select: () => ({

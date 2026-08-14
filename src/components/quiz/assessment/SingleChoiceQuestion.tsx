@@ -1,23 +1,26 @@
 "use client";
 
 import type { Question } from "@/src/types/assessment";
-
 interface SingleChoiceQuestionProps {
     question: Question;
     selectedAnswer: string;
     onSelect: (answerId: string) => void;
     isRevealed: boolean;
 }
-
 export function SingleChoiceQuestion({ question, selectedAnswer, onSelect, isRevealed }: SingleChoiceQuestionProps) {
+    const rawTarget = String(question.correctAnswers || "").trim().toLowerCase();
     return (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6">
             {question.choices?.map((choice) => {
-                const isSelected = selectedAnswer === choice.id;
-                const isCorrect = Array.isArray(question.correctAnswers)
-                    ? question.correctAnswers.includes(choice.id)
-                    : choice.id === question.correctAnswers;
+                const isSelected = selectedAnswer === choice.id || selectedAnswer === choice.text;
 
+                const choiceText = (choice.text || "").trim().toLowerCase();
+                const choiceLabel = (choice.label || "").trim().toLowerCase();
+                const isCorrect =
+                    rawTarget === choiceText ||
+                    rawTarget === choiceLabel ||
+                    rawTarget === `option ${choiceLabel}` ||
+                    rawTarget.startsWith(`${choiceLabel})`);
                 let borderBgClass = "border-[#EDD1B0]/40 bg-[#1A1A1A] text-[#F8F9FA] hover:border-[#EDD1B0]";
                 if (isRevealed) {
                     if (isCorrect) {
@@ -25,7 +28,7 @@ export function SingleChoiceQuestion({ question, selectedAnswer, onSelect, isRev
                     } else if (isSelected && !isCorrect) {
                         borderBgClass = "border-red-500 bg-red-500/10 text-red-300 font-semibold";
                     } else {
-                        borderBgClass = "border-[#EDD1B0] bg-[#EDD1B0] text-[#121212] font-semibold";
+                        borderBgClass = "border-neutral-800 bg-[#121212] text-neutral-500";
                     }
                 } else if (isSelected) {
                     borderBgClass = "border-[#EDD1B0] bg-[#EDD1B0] text-[#121212] font-semibold";

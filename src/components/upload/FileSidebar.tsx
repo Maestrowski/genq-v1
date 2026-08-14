@@ -1,4 +1,4 @@
-import { X, Eye } from "lucide-react";
+import { XMarkIcon, EyeIcon } from "@heroicons/react/24/outline";
 
 export interface UploadedFile {
     id: string;
@@ -45,14 +45,14 @@ export function FileSidebar({ files, onRemoveFile, onPreviewFile }: FileSidebarP
                                         title="Preview file"
                                         onClick={() => onPreviewFile(file)}
                                         className="text-neutral-400 hover:text-blue-400 transition">
-                                        <Eye size={16} />
+                                        <EyeIcon className="h-4 w-4" />
                                     </button>
                                 )}
                                 <button
                                     type="button"
                                     onClick={() => onRemoveFile(file.id)}
                                     className="text-neutral-400 hover:text-red-400 transition">
-                                    <X size={16} />
+                                    <XMarkIcon className="h-4 w-4" />
                                 </button>
                             </div>
                         </div>

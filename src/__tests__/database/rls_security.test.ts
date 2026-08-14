@@ -1,10 +1,15 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 // Interface models matching database schema
 interface CourseRecord {
     id: string;
     user_id: string;
     title: string;
     is_public: boolean;
+}
+interface QuizRecord {
+    id: string;
+    course_id: string;
+    title: string;
 }
 interface QuizResultRecord {
     id: string;
@@ -19,6 +24,10 @@ function applyCourseSelectPolicy(courses: CourseRecord[], currentUserId: string 
 function applyCourseMutationPolicy(course: CourseRecord, currentUserId: string | null): boolean {
     if (!currentUserId) return false;
     return course.user_id === currentUserId;
+}
+function applyQuizInsertPolicy(course: CourseRecord, currentUserId: string | null): boolean {
+    if (!currentUserId) return false; // Must be logged in
+    return course.is_public || course.user_id === currentUserId;
 }
 function applyQuizResultSelectPolicy(results: QuizResultRecord[], currentUserId: string | null): QuizResultRecord[] {
     if (!currentUserId) return [];
@@ -48,6 +57,24 @@ describe("Supabase Database RLS & Security Policies", () => {
         it("should PREVENT User Bob from viewing User Alice's private course", () => {
             const bobAccessible = applyCourseSelectPolicy(mockDbCourses, "user-bob");
             expect(bobAccessible.map((c) => c.id)).not.toContain("c-2");
+        });
+    });
+    describe("Public & Private Quiz Generation (RLS Insert Policy)", () => {
+        it("should ALLOW User Bob to generate/take a quiz on Alice's PUBLIC course", () => {
+            const canBobTakeAlicePublicCourse = applyQuizInsertPolicy(mockDbCourses[0], "user-bob");
+            expect(canBobTakeAlicePublicCourse).toBe(true);
+        });
+        it("should PREVENT User Bob from generating a quiz on Alice's PRIVATE course", () => {
+            const canBobTakeAlicePrivateCourse = applyQuizInsertPolicy(mockDbCourses[1], "user-bob");
+            expect(canBobTakeAlicePrivateCourse).toBe(false);
+        });
+        it("should ALLOW Alice to generate a quiz on her own private course", () => {
+            const canAliceTakeOwnPrivateCourse = applyQuizInsertPolicy(mockDbCourses[1], "user-alice");
+            expect(canAliceTakeOwnPrivateCourse).toBe(true);
+        });
+        it("should PREVENT unauthenticated users from generating a quiz", () => {
+            const canAnonTakePublicCourse = applyQuizInsertPolicy(mockDbCourses[0], null);
+            expect(canAnonTakePublicCourse).toBe(false);
         });
     });
     describe("Course Mutation Security Policies", () => {

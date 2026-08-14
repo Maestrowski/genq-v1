@@ -3,13 +3,13 @@ export interface CourseFileItem {
     name: string;
     size?: string;
     url?: string;
-    content?: string;
 }
 
 export interface ExistingTest {
     id: string;
     title: string;
     dateCreated: string;
+    createdBy?: string;
     isCompleted?: boolean;
     settings?: QuizSettings;
 }

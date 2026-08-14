@@ -7,8 +7,7 @@ import { FileSidebar, type UploadedFile } from "@/src/components/upload/FileSide
 import { FileDropzone } from "@/src/components/upload/FileDropzone";
 import { PasteTextModal } from "@/src/components/upload/PasteTextModal";
 import { FilePreviewModal } from "@/src/components/upload/FilePreviewModal";
-import { CheckSquare, Square, ArrowLeft } from "lucide-react";
-import { ArrowLeftIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { useUser } from "@/src/hooks/useUser";
 import { createClient } from "@/src/lib/supabase/client";
 
@@ -23,14 +22,15 @@ export default function CreateQuizPage() {
     //State management
     const [files, setFiles] = useState<UploadedFile[]>([]);
     const [title, setTitle] = useState("");
-    const [tag, setTag] = useState("");
+    const [tagInput, setTagInput] = useState("");
+    const [tags, setTags] = useState<string[]>([]);
     const [isPrivate, setIsPrivate] = useState(true)
     const [isPublic, setIsPublic] = useState(false);
     const [pastedText, setPastedText] = useState("");
     const [showPasteModal, setShowPasteModal] = useState(false);
     const [errorMessage, setErrorMessage] = useState("");
     const [previewFile, setPreviewFile] = useState<UploadedFile | null>(null);
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isLoadingQuiz, setIsLoadingQuiz] = useState(false);
 
     //File formatting
     const formatFileSize = (bytes: number) => {
@@ -57,6 +57,28 @@ export default function CreateQuizPage() {
         setFiles((prev) => prev.filter((f) => f.id !== id));
     };
 
+    // Add a new tag to the list
+    const handleAddTag = () => {
+        const trimmed = tagInput.trim();
+        if (trimmed && !tags.includes(trimmed)) {
+            setTags([...tags, trimmed]);
+            setTagInput("");
+        }
+    };
+
+    // Remove a tag
+    const handleRemoveTag = (tagToRemove: string) => {
+        setTags(tags.filter((t) => t !== tagToRemove));
+    };
+
+    // Trigger add on Enter key without submitting the entire form
+    const handleTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            handleAddTag();
+        }
+    };
+
     //Course upload section
     const handleGenerateCourse = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -70,43 +92,41 @@ export default function CreateQuizPage() {
             return;
         }
         setErrorMessage("");
-        setIsSubmitting(true);
+        setIsLoadingQuiz(true);
 
         try {
-            //Fetch authenticated user
+            // Fetch authenticated user
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) {
                 setErrorMessage("You must be logged in to create a course.");
-                setIsSubmitting(false);
+                setIsLoadingQuiz(false);
                 return;
             }
-            //Upload files to Supabase Storage
+            // Insert course into Supabase with
             const { data: courseData, error: courseError } = await supabase
                 .from("courses")
                 .insert({
                     user_id: user.id,
+                    creator_name: userName || user.user_metadata?.username || "Community",
                     title: title.trim(),
+                    tag: tags.length > 0 ? tags.join(", ") : null,
                     is_public: isPublic,
                 })
                 .select()
                 .single();
-
             if (courseError) throw courseError;
-
-            //Upload files to Supabase
+            // Upload files to Supabase Storage & DB
             for (const fileObj of files) {
                 const filePath = `${user.id}/${courseData.id}/${fileObj.name}`;
-
-                //upload to Storage bucket
                 const { error: uploadError } = await supabase.storage
                     .from("course-files")
                     .upload(filePath, fileObj.file, {
                         upsert: true,
                         contentType: fileObj.file.type || "application/pdf",
                     });
-                if (uploadError) console.error("Storage upload error:", uploadError);
-
-                //Record file metadata in database
+                if (uploadError) {
+                    console.error("Storage upload error:", uploadError.message || uploadError);
+                }
                 await supabase.from("course_files").insert({
                     course_id: courseData.id,
                     name: fileObj.name,
@@ -114,17 +134,17 @@ export default function CreateQuizPage() {
                     file_path: filePath,
                 });
             }
-            setIsSubmitting(false);
-            fetch("/api/ai/summarise-course", {
+            // Call summary generation
+            await fetch("/api/ai/summarise-course", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ courseId: courseData.id }),
             }).catch(console.error);
             router.push(`/quiz/${courseData.id}`);
         } catch (error: any) {
-            console.error("Error uploading files:", error);
-            setErrorMessage("Failed to upload files. Please try again.");
-            setIsSubmitting(false);
+            console.error("Error uploading files:", error?.message || error?.details || JSON.stringify(error));
+            setErrorMessage(error?.message || "Failed to upload files. Please try again.");
+            setIsLoadingQuiz(false);
         }
     };
 
@@ -139,6 +159,27 @@ export default function CreateQuizPage() {
         setFiles((prev) => [...prev, newUploadedFile]);
         setPastedText("")
     };
+
+    if (isLoadingQuiz) {
+        return (
+            <main className="min-h-screen bg-[#121212] flex flex-col items-center justify-center">
+                <div className="relative w-24 h-24 mb-6">
+                    <div
+                        className="absolute inset-0 rounded-full animate-spin"
+                        style={{
+                            background: "conic-gradient(from 0deg, transparent 0%, #EDD1B0 40%, #EDD1B0 60%, transparent 100%)",
+                            mask: "radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px))",
+                            WebkitMask: "radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px))",
+                            animationDuration: "1.2s",
+                        }}
+                    />
+                </div>
+                <p className="text-[#EDD1B0] text-lg font-semibold tracking-wide">
+                    Generating Course...
+                </p>
+            </main>
+        );
+    }
 
     return (
         <main className="min-h-screen bg-[#121212] px-4 pb-12">
@@ -193,22 +234,54 @@ export default function CreateQuizPage() {
                                     placeholder="Title"
                                     value={title}
                                     onChange={(e) => setTitle(e.target.value)}
-                                    className="w-full rounded-xl border border-[#EDD1B0]/30 bg-[#1A1A1A] px-4 py-3 text-sm text-[F8F9FA] placeholder:text-neutral-500 focus:border-[#EDD1B0] focus:outline-none" />
+                                    className="w-full rounded-xl border border-[#EDD1B0]/30 bg-[#1A1A1A] px-4 py-3 text-sm text-[#F8F9FA] placeholder:text-neutral-500 focus:border-[#EDD1B0] focus:outline-none" />
                             </div>
+                            {/* Multi-Tag Input */}
                             <div>
-                                <label
-                                    className="block mb-1 text-xs font-medium text-neutral-400">
-                                    Tag
+                                <label className="block mb-1 text-xs font-medium text-neutral-400">
+                                    Tags
                                 </label>
-                                <input
-                                    type="tag"
-                                    placeholder="Tag"
-                                    value={tag}
-                                    onChange={(e) => setTag(e.target.value)}
-                                    className="w-full rounded-xl border border-[#EDD1B0]/30 bg-[#1A1A1A] px-4 py-3 text-sm text-[F8F9FA] placeholder:text-neutral-500 focus:border-[#EDD1B0] focus:outline-none" />
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="Add tag (e.g. Tech, AI, Biology) and press Enter"
+                                        value={tagInput}
+                                        onChange={(e) => setTagInput(e.target.value)}
+                                        onKeyDown={handleTagKeyDown}
+                                        className="flex-1 rounded-xl border border-[#EDD1B0]/30 bg-[#1A1A1A] px-4 py-2.5 text-sm text-[#F8F9FA] placeholder:text-neutral-500 focus:border-[#EDD1B0] focus:outline-none"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddTag}
+                                        className="flex items-center justify-center rounded-xl border border-[#EDD1B0]/50 bg-[#EDD1B0]/10 px-3.5 text-[#EDD1B0] transition hover:bg-[#EDD1B0]/20 hover:scale-105"
+                                        title="Add tag"
+                                    >
+                                        <PlusIcon className="h-5 w-5" />
+                                    </button>
+                                </div>
+                                {/* Rendered Tag Chips with Remove (X) Button */}
+                                {tags.length > 0 && (
+                                    <div className="mt-2.5 flex flex-wrap gap-2">
+                                        {tags.map((t) => (
+                                            <span
+                                                key={t}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#EDD1B0]/30 bg-[#EDD1B0]/15 px-3 py-1 text-xs font-medium text-[#EDD1B0]"
+                                            >
+                                                {t}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveTag(t)}
+                                                    className="rounded p-0.5 text-[#EDD1B0]/70 hover:bg-[#EDD1B0]/30 hover:text-[#F8F9FA] transition"
+                                                >
+                                                    <XMarkIcon className="h-3.5 w-3.5" />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                             {/* Course Privacy*/}
-                            <div className="mt-2 flex items-center justify center gap-8">
+                            <div className="mt-2 flex items-center justify-center gap-8">
                                 { /* Private Checkbox*/}
                                 <label
                                     className="flex items-center gap-2 cursor-pointer text-sm text-[#F8F9FA]">
@@ -242,6 +315,11 @@ export default function CreateQuizPage() {
                                         {!isLoggedIn &&
                                             <span className="text-[10px] text-neutral-500">
                                                 (Log in required)</span>}
+                                        {isPublic && (
+                                            <p className="mt-2 text-[11px] text-[#EDD1B0]/80 italic">
+                                                Please ensure you have the right or permission to share these study materials publicly.
+                                            </p>
+                                        )}
                                     </span>
                                 </label>
                             </div>

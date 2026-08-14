@@ -34,6 +34,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
 
     const [isGenerating, setIsGenerating] = useState(false);
     const [isLoadingQuiz, setIsLoadingQuiz] = useState(false);
+    const [loadingMessage, setLoadingMessage] = useState<string>("Loading Quiz...");
     const [courseFiles, setCourseFiles] = useState<CourseFileItem[]>([]);
     const [existingTests, setExistingTests] = useState<ExistingTest[]>([]);
     const [displayTitle, setDisplayTitle] = useState<string | null>(null);
@@ -99,20 +100,31 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                 setCourseFiles(filesWithUrls);
             }
 
-            //Fetch Generated Quizzes
+            // Fetch Generated Quizzes
             const { data: quizzes } = await supabase
                 .from("quizzes")
                 .select("*")
                 .eq("course_id", courseId)
                 .order("created_at", { ascending: true });
-
+            // Fetch current user's completed quiz attempts
+            let userCompletedQuizIds = new Set<string>();
+            if (user) {
+                const { data: results } = await supabase
+                    .from("user_quiz_results")
+                    .select("quiz_id")
+                    .eq("user_id", user.id);
+                if (results) {
+                    userCompletedQuizIds = new Set(results.map((r: any) => r.quiz_id));
+                }
+            }
             if (quizzes) {
                 setExistingTests(
                     quizzes.map((q) => ({
                         id: q.id,
                         title: q.title,
                         dateCreated: new Date(q.created_at).toLocaleDateString("en-GB"),
-                        isCompleted: q.is_completed,
+                        createdBy: q.created_by || userName || "Community", // <--- Add this
+                        isCompleted: userCompletedQuizIds.has(q.id),
                         settings: q.settings,
                     }))
                 );
@@ -133,58 +145,81 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
 
     //Event for adding files
     const handleAddFiles = async (selectedFiles: FileList) => {
+        const allowedExtensions = [".pdf", ".docx", ".txt", ".md"];
+        const filesToUpload = Array.from(selectedFiles).filter((file) => {
+            const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
+            return allowedExtensions.includes(ext);
+        });
+        if (filesToUpload.length === 0) {
+            alert("Only .pdf, .docx, .txt, or .md files are supported.");
+            return;
+        }
         const formatFileSize = (bytes: number) => {
-            if (bytes < 1024) return bytes + " g";
+            if (bytes < 1024) return bytes + " B";
             if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
             return (bytes / (1024 * 1024)).toFixed(1) + " MB";
         };
-
-        const newItems: CourseFileItem[] = await Promise.all(
-            Array.from(selectedFiles).map((file) => {
-                return new Promise<CourseFileItem>((resolve) => {
-                    const reader = new FileReader();
-                    const isText = file.name.endsWith(".txt") ||
-                        file.name.endsWith(".md") ||
-                        file.type == "text/plain";
-
-                    if (isText) {
-                        reader.onload = (e) => {
-                            resolve({
-                                id: Math.random().toString(36).substring(2, 9),
-                                name: file.name,
-                                size: formatFileSize(file.size),
-                                content: e.target?.result as string,
-                            });
-                        };
-                        reader.readAsText(file);
-                    } else {
-                        reader.onload = (e) => {
-                            resolve({
-                                id: Math.random().toString(36).substring(2, 9),
-                                name: file.name,
-                                size: formatFileSize(file.size),
-                                url: e.target?.result as string,
-                            });
-                        };
-                        reader.readAsDataURL(file);
-                    }
-                });
-            })
-        );
-        fetch("/api/ai/summarise-course", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ courseId }),
-        })
-            .then((res) => res.json())
-            .then((data) => {
-                if (data.summary) {
-                    setCourseSummary(data.summary);
-                    setTaxonomy(data.taxonomy || []);
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+            alert("You must be logged in to upload files.");
+            return;
+        }
+        // Show Full Screen "Uploading files & updating course..." Spinner
+        setLoadingMessage("Uploading files & updating course...");
+        setIsLoadingQuiz(true);
+        try {
+            const newUploadedItems: CourseFileItem[] = [];
+            //Upload each new file to Supabase
+            for (const file of filesToUpload) {
+                const filePath = `${user.id}/${courseId}/${file.name}`;
+                const { error: uploadError } = await supabase.storage
+                    .from("course-files")
+                    .upload(filePath, file, {
+                        upsert: true,
+                        contentType: file.type || "application/pdf",
+                    });
+                if (uploadError) console.error("Storage upload error:", uploadError);
+                const { data: insertedFile, error: insertError } = await supabase
+                    .from("course_files")
+                    .insert({
+                        course_id: courseId,
+                        name: file.name,
+                        size: formatFileSize(file.size),
+                        file_path: filePath,
+                    })
+                    .select()
+                    .single();
+                if (!insertError && insertedFile) {
+                    const { data: signedData } = await supabase.storage
+                        .from("course-files")
+                        .createSignedUrl(filePath, 3600);
+                    newUploadedItems.push({
+                        id: insertedFile.id,
+                        name: insertedFile.name,
+                        size: insertedFile.size,
+                        url: signedData?.signedUrl || "",
+                    });
                 }
-            })
-            .catch(console.error);
-        updateCourseFiles([...courseFiles, ...newItems]);
+            }
+            //AI updates the course summary and adds new topics/subtopics to the taxonomy
+            const summaryRes = await fetch("/api/ai/summarise-course", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ courseId }),
+            });
+            const summaryData = await summaryRes.json();
+            if (summaryData.summary) {
+                setCourseSummary(summaryData.summary);
+                setTaxonomy(summaryData.taxonomy || []);
+            }
+            //Update sidebar with newly added files
+            setCourseFiles((prev) => [...prev, ...newUploadedItems]);
+        } catch (error) {
+            console.error("Error adding files:", error);
+            alert("Failed to upload files. Please try again.");
+        } finally {
+            setIsLoadingQuiz(false);
+        }
     };
 
     //Event for deleting the file
@@ -209,6 +244,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
     //Event handler for custom test form submission.
     const handleFormSubmit = async (settings: QuizSettings) => {
         setIsGenerating(false);
+        setLoadingMessage("Loading Quiz...");
         setIsLoadingQuiz(true);
         const testTitle = `Test ${existingTests.length + 1}`;
 
@@ -219,6 +255,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                 .insert({
                     course_id: courseId,
                     title: testTitle,
+                    created_by: userName || "Community",
                     is_completed: false,
                     settings: settings,
                 })
@@ -307,7 +344,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                     />
                 </div>
                 <p className="text-[#EDD1B0] text-lg font-semibold tracking-wide">
-                    Loading Quiz...
+                    {loadingMessage}
                 </p>
             </main>
         );
@@ -346,7 +383,6 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                     {isOwner && (
                         <Sidebar
                             files={courseFiles}
-                            onRemoveFile={handleDeleteFile}
                             onAddFiles={handleAddFiles}
                             onPreviewFile={setPreviewFile} />
                     )}
@@ -388,7 +424,7 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                                         )}
                                     </div>
                                     {/* Subtopic Coverage Dropdown */}
-                                    <div className="mb-8 rounded-xl border border-[#2A2A2A] bg=[#181818]">
+                                    <div className="mb-8 rounded-xl border border-[#2A2A2A] bg-[#181818]">
                                         <button
                                             onClick={() => setShowSubtopics(!showSubtopics)}
                                             className="w-full flex items-center justify-between p-4 text-left font-semibold text-[#EDD1B0]">
@@ -426,6 +462,8 @@ export default function CourseQuizPage({ params }: QuizPageProps) {
                                         <ExistingTestCard
                                             key={test.id}
                                             test={test}
+                                            courseId={courseId}
+                                            isPublic={isPublic}
                                             onStartQuiz={(testId) =>
                                                 router.push(`/quiz/${courseId}/test/${testId}?loggedIn=${isLoggedIn}&user=${userName}`)}
                                             onViewHistory={(testId) =>
